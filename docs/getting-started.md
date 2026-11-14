@@ -69,9 +69,11 @@ The CLI lives in its own directory — **not inside this repo**.
 ```bash
 mkdir -p ~/meta-ads-cli && cd ~/meta-ads-cli
 uv init --python 3.12 --no-readme --no-pin-python --bare
-uv add "meta-ads==1.1.0"
+uv add "meta-ads==1.3.1"
 uv run meta --version
 ```
+
+Already installed an older CLI? From that same directory, run `uv add "meta-ads==1.3.1"` again. This repo is tested against 1.3.1 (Marketing API v26.0).
 
 You can install it anywhere. You will point each client at it via `META_ADS_CLI_PROJECT` in that client's `.env` (default: `~/meta-ads-cli`).
 

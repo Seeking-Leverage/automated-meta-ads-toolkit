@@ -40,8 +40,3 @@ Invocation rules: `.claude/rules/meta-ads.md`
 ## Example campaign
 
 See `clients/client-example/campaigns/example-traffic-jul26/` for a ready-to-customize folder with `campaign.yaml`, images, and insights structure.
-
-## Coming soon
-
-- `06-insights-breakdown-cheatsheet.md` — breakdown reference
-- `scripts/generate-report.py` — HTML email reports from insights snapshots

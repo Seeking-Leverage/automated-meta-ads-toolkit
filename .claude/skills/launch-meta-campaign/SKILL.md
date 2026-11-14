@@ -51,12 +51,14 @@ STATE="$CAMPAIGN_DIR/state.json"
 2. Validate per `docs/04-campaign-spec-schema.md`:
    - Required fields present
    - `daily_budget_cents` XOR `lifetime_budget_cents`
-   - If `OFFSITE_CONVERSIONS`: `pixel_id` + `custom_event_type` required
    - Each creative: exactly one of `image:` or `video:`
    - Image exists + ≥1080×1080 (`sips -g pixelWidth -g pixelHeight`)
    - Video exists; if `ffprobe` available, check ≥1080×1080
    - Every `page_id` set; every `creative_ref` matches a `creatives[].name`
-   - Valid `cta` (lowercase); countries are 2-letter uppercase ISO codes
+   - `objective`, `cta`, and `custom_event_type` are the uppercase enums in `docs/04-campaign-spec-schema.md`
+   - Countries are 2-letter uppercase ISO codes
+   - `OUTCOME_SALES` or `OFFSITE_CONVERSIONS`: `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only)
+   - Any EU/EEA country listed in the schema: both `dsa_beneficiary` and `dsa_payor`
 3. **Stop on any failure** — list all errors, zero writes
 4. Read existing `state.json` if present — skip completed steps
 
@@ -64,8 +66,13 @@ STATE="$CAMPAIGN_DIR/state.json"
 
 ```bash
 $META $CLIENT auth status
-$META $CLIENT -o json --no-input ads dataset get <pixel_id>
 $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> campaign list | head -c 200
+```
+
+When `pixel_id` is set, also run:
+
+```bash
+$META $CLIENT -o json --no-input ads dataset get <pixel_id>
 ```
 
 Stop if any read fails.
@@ -93,41 +100,35 @@ $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> campaign cr
   --daily-budget <campaign.daily_budget_cents>
 ```
 
+Use `--lifetime-budget` instead of `--daily-budget` when the spec sets `lifetime_budget_cents`. Omit `--bid-strategy`. On a budgeted campaign the CLI defaults it to `LOWEST_COST_WITHOUT_CAP`. Do not POST `bid_strategy` to Graph.
+
 Save `state.campaign.id`.
 
 #### 4b — Ad set
 
 ```bash
-$META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> adset create <CAMPAIGN_ID> \
+$META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> adset create \
+  --campaign-id <CAMPAIGN_ID> \
   --name "<adset.name>" \
   --optimization-goal <adset.optimization_goal> \
   --billing-event <adset.billing_event> \
-  --targeting-countries <comma-separated countries> \
-  --pixel-id <adset.pixel_id> \
-  --custom-event-type <adset.custom_event_type>
+  --targeting-countries <comma-separated countries>
 ```
 
-`custom_event_type` must be lowercase (`purchase`, `lead`, `start_trial`, etc.).
+Add these only when the spec sets them:
 
-If bid strategy fails with "Bid amount required", patch via Graph API:
+- `--pixel-id` and `--custom-event-type` for `OFFSITE_CONVERSIONS` (uppercase, e.g. `PURCHASE`)
+- `--dsa-beneficiary` and `--dsa-payor` for EU/EEA delivery
 
-```bash
-curl -X POST "https://graph.facebook.com/v19.0/<CAMPAIGN_ID>" \
-  -d "bid_strategy=LOWEST_COST_WITHOUT_CAP" \
-  -d "access_token=$META_ADS_ACCESS_TOKEN"
-```
-
-Log as `out_of_band_patch`. Save `state.adset.id`.
+Do not put a budget on the ad set. The campaign already has one (CBO). Save `state.adset.id`.
 
 #### 4c — Creatives (loop)
 
-Append tracking params to each `link_url`:
+Pass tracking params with `--url-tags`. Leave `link_url` unchanged. Do NOT URL-encode `{{...}}` macros.
 
 ```
 utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}
 ```
-
-Use `?` or `&` as separator. Do NOT URL-encode `{{...}}` macros.
 
 ```bash
 $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> creative create \
@@ -136,7 +137,8 @@ $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> creative cr
   --image "<ABSOLUTE_PATH_TO_CAMPAIGN_DIR>/<creative.image>" \
   --body "<creative.body>" \
   --title "<creative.title>" \
-  --link-url "<enriched link_url>" \
+  --link-url "<creative.link_url>" \
+  --url-tags "<utm params above>" \
   --call-to-action <creative.cta>
 ```
 
@@ -147,10 +149,13 @@ Build name→id map for ads step.
 #### 4d — Ads (loop)
 
 ```bash
-$META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> ad create <ADSET_ID> \
+$META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> ad create \
+  --adset-id <ADSET_ID> \
   --name "<ad.name>" \
   --creative-id <CREATIVE_ID>
 ```
+
+Add `--conversion-domain <hostname>` when `ads[].conversion_domain` is set. It is required for `OUTCOME_SALES` and `OFFSITE_CONVERSIONS`. Hostname only (`example.com`).
 
 New ads may show `effective_status: IN_PROCESS` — normal; `status` is `PAUSED`.
 

@@ -27,28 +27,33 @@ Exit code 3 on auth status means the token expired — generate a new one in Bus
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX campaign create \
   --name "Your Campaign Name" \
-  --objective outcome_sales \
+  --objective OUTCOME_SALES \
   --daily-budget 5000
 ```
 
 Budget is in cents (5000 = $50/day). `meta` refuses the command when that number is above `META_MAX_DAILY_BUDGET_CENTS` in the client's `.env`, and nothing is sent to Meta. Save the campaign ID from the JSON response (`.[0].id`).
 
-Valid objectives (lowercase): `outcome_sales`, `outcome_traffic`, `outcome_awareness`, `outcome_engagement`, `outcome_leads`, `outcome_app_promotion`
+Omitting `--bid-strategy` on a budgeted campaign defaults to `LOWEST_COST_WITHOUT_CAP`.
+
+Valid objectives: `OUTCOME_SALES`, `OUTCOME_TRAFFIC`, `OUTCOME_AWARENESS`, `OUTCOME_ENGAGEMENT`, `OUTCOME_LEADS`, `OUTCOME_APP_PROMOTION`
 
 ## Step 3: Create the ad set
 
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
-  adset create CAMPAIGN_ID \
+  adset create \
+  --campaign-id CAMPAIGN_ID \
   --name "Your Ad Set Name" \
   --optimization-goal OFFSITE_CONVERSIONS \
   --billing-event IMPRESSIONS \
   --targeting-countries US \
   --pixel-id YOUR_PIXEL_ID \
-  --custom-event-type purchase
+  --custom-event-type PURCHASE
 ```
 
-`optimization_goal` is UPPERCASE. `custom_event_type` is lowercase (`purchase`, `lead`, `start_trial`, etc.).
+Do not set an ad set budget here. The campaign already has one. For EU or EEA countries, also pass `--dsa-beneficiary` and `--dsa-payor`.
+
+`optimization_goal` and `custom_event_type` are uppercase (`PURCHASE`, `LEAD`, `START_TRIAL`).
 
 ## Step 4: Create the creative
 
@@ -61,26 +66,31 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   --body "Your primary ad text here" \
   --title "Your headline here" \
   --link-url "https://yourwebsite.com/landing-page" \
-  --call-to-action learn_more
+  --url-tags "utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" \
+  --call-to-action LEARN_MORE
 ```
 
-CTAs are lowercase: `learn_more`, `sign_up`, `shop_now`, `buy_now`, `contact_us`, `download`, etc.
+CTAs are uppercase: `LEARN_MORE`, `SIGN_UP`, `SHOP_NOW`, `BUY_NOW`, `CONTACT_US`, `DOWNLOAD`.
 
 ## Step 5: Create the ad
 
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
-  ad create ADSET_ID \
+  ad create \
+  --adset-id ADSET_ID \
   --name "Your Ad Name" \
-  --creative-id CREATIVE_ID
+  --creative-id CREATIVE_ID \
+  --conversion-domain yourdomain.com
 ```
+
+`--conversion-domain` is the hostname only. It is required for `OUTCOME_SALES` and `OFFSITE_CONVERSIONS`.
 
 ## Step 6: Verify
 
 ```bash
 meta your-client -o json --no-input ads campaign list
-meta your-client -o json --no-input ads adset list --campaign-id CAMPAIGN_ID
-meta your-client -o json --no-input ads ad list --adset-id ADSET_ID
+meta your-client -o json --no-input ads adset list CAMPAIGN_ID
+meta your-client -o json --no-input ads ad list ADSET_ID
 ```
 
 All objects should show `PAUSED` status. Activate manually in Ads Manager.

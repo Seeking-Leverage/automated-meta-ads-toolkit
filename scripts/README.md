@@ -24,7 +24,7 @@ Pulls campaign-level insights snapshots into `clients/<client>/campaigns/<slug>/
 
 Outputs:
 
-- `lifetime-summary.json`
+- `lifetime-summary.json` (`--since 2010-01-01`; the CLI has no `maximum` date preset)
 - `last-30d-summary.json`
 - `last-7d-summary.json`
 - `mtd-summary.json`

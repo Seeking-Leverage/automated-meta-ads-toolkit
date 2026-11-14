@@ -48,7 +48,7 @@ meta your-client -o json --no-input ads --ad-account-id act_XXX adset update ADS
 meta your-client -o json --no-input ads --ad-account-id act_XXX creative create \
   --name "Feed_V2" --page-id PAGE_ID --image /absolute/path/to/image.jpg \
   --body "New copy" --title "New headline" \
-  --link-url "https://yourdomain.com/page" --call-to-action learn_more
+  --link-url "https://yourdomain.com/page" --call-to-action LEARN_MORE
 
 meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID \
   --creative-id NEW_CREATIVE_ID
@@ -69,7 +69,7 @@ meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID 
 
 ## Step 3: Verify tracking parameters
 
-The launch skill appends UTM params to every `link_url`:
+The launch skill passes UTM params as `--url-tags` on each creative:
 
 ```
 utm_source=facebook
