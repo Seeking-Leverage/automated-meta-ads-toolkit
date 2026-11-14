@@ -145,7 +145,7 @@ To add a new creative, create it + a new ad under the same ad set. Do not pause 
 2. **`insights get` returns JSON by default** — `-o json` at top level still works via wrapper
 3. **`--breakdown platform_position` + actions** often fails — use `publisher_platform` via CLI, or Graph API without `actions` for position-level spend
 4. **Reporting lag** — insights can trail by 1–3 hours
-5. **See also:** `06-insights-breakdown-cheatsheet.md` (coming soon)
+5. **No `maximum` date preset** — `pull-insights.sh` requests lifetime with `--since 2010-01-01`
 
 ---
 

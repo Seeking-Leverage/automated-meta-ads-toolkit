@@ -2,7 +2,7 @@
 # Spend-cap, client-name, and 1Password checks for bin/meta.
 # A fake uv is placed first on PATH, so nothing reaches Meta.
 #
-# meta-ads 1.1.0 uses Click. Click rejects --daily-bud before any API call.
+# meta-ads 1.3.1 uses Click. Click rejects --daily-bud before any API call.
 # When ~/meta-ads-cli is installed, this script checks that. The wrapper still
 # forwards an abbreviated flag; the CLI is what stops it.
 
@@ -125,7 +125,7 @@ META_ADS_ACCESS_TOKEN=test-token
 META_ADS_ACCOUNT_ID=act_123
 META_ADS_CLI_PROJECT=/tmp
 EOF
-check "unset cap blocks budget write" 3 "$META" captest ads adset create 1 --daily-budget 100
+check "unset cap blocks budget write" 3 "$META" captest ads adset create --campaign-id 1 --daily-budget 100
 check "unset cap allows read" 0 "$META" captest ads campaign list
 
 cat > "$TEST/.env" << 'EOF'

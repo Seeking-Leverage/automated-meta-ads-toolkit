@@ -59,7 +59,8 @@ echo "Client: $CLIENT | Slug: $SLUG | Campaign: $CAMPAIGN_ID | Date: $DATE"
 echo "Output: $OUT_DIR"
 echo ""
 
-pull "$OUT_DIR/lifetime-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --date-preset maximum   --fields "$FIELDS"
+# meta-ads 1.3.1 has no date_preset=maximum. --since with no --until is the lifetime snapshot.
+pull "$OUT_DIR/lifetime-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --since 2010-01-01 --fields "$FIELDS"
 pull "$OUT_DIR/last-30d-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_30d  --fields "$FIELDS"
 pull "$OUT_DIR/last-7d-summary.json"      insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS"
 pull "$OUT_DIR/mtd-summary.json"          insights get --campaign-id "$CAMPAIGN_ID" --date-preset this_month --fields "$FIELDS"

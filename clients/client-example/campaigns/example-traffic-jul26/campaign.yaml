@@ -11,7 +11,7 @@ ad_account_id: act_XXXXXXXXXXXXXXXXX   # or copy from clients/<client>/.env → 
 
 campaign:
   name: "20260702_Example_Traffic_US_LPV_Test"
-  objective: outcome_traffic
+  objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000             # $50/day — lower for smoke tests
 
 adset:
@@ -19,8 +19,8 @@ adset:
   optimization_goal: LANDING_PAGE_VIEWS
   billing_event: IMPRESSIONS
   countries: [US]
-  pixel_id: "123456789012345"          # from META_PIXEL_ID in .env (optional for traffic)
-  custom_event_type: purchase
+  # pixel_id and custom_event_type (e.g. PURCHASE) are required for OFFSITE_CONVERSIONS.
+  # EU/EEA countries also need dsa_beneficiary and dsa_payor.
 
 creatives:
   - name: "Feed_V1"
@@ -30,10 +30,10 @@ creatives:
       Replace this with your primary ad text. Keep it concise — hook, value, CTA.
     title: "Your headline here"
     link_url: https://yourdomain.com/landing-page
-    cta: learn_more
+    cta: LEARN_MORE
 
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"
 
-# UTM tracking params are auto-appended by launch-meta-campaign — do not add them here.
+# UTM params are passed as --url-tags by launch-meta-campaign — do not add them here.

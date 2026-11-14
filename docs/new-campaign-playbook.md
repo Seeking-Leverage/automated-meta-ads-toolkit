@@ -81,13 +81,13 @@ See **[03-performance-analysis.md](03-performance-analysis.md)** for monitoring 
 - Campaigns stay PAUSED until you activate them in Ads Manager
 - Store repeated IDs in the client's `.env` to avoid retyping
 - `creative_ref` must exactly match a `creatives[].name`
-- Use lowercase enums for `objective`, `custom_event_type`, and `cta`
+- Use uppercase enums for `objective`, `custom_event_type`, and `cta` (`OUTCOME_SALES`, `PURCHASE`, `LEARN_MORE`)
 
 ## Common mistakes
 
 | Mistake | Consequence |
 | --- | --- |
-| Wrong enum casing (`OUTCOME_SALES` instead of `outcome_sales`) | CLI rejects the command |
+| Wrong enum casing (`outcome_sales` instead of `OUTCOME_SALES`) | CLI rejects the command |
 | Image smaller than 1080×1080 | Validation fails before launch |
 | `creative_ref` typo | Ad creation fails mid-chain |
 | Activating before review | Unreviewed ads start spending |

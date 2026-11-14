@@ -66,24 +66,22 @@ Creative asset paths in CLI commands must be **absolute** (the CLI runs from `~/
 
 ## Asset ID discovery
 
-System user tokens typically lack `business_management` scope:
-
-- `me/accounts` returns empty for system users
-- `ads page list` requires `business_management`
+System user tokens often lack `business_management`, so `me/accounts` is empty.
 
 What works:
 
-- Assigned pages: `curl "https://graph.facebook.com/v21.0/<sys_user_id>/assigned_pages?access_token=$TOKEN&fields=id,name"`
+- Pages: `meta <client> -o json --no-input ads page list`
+- If page list fails: `curl "https://graph.facebook.com/v26.0/<sys_user_id>/assigned_pages?access_token=$TOKEN&fields=id,name"`
 - Pixel by ID: `meta <client> -o json --no-input ads dataset get <pixel_id>`
 - Ad accounts: `meta <client> -o json --no-input ads adaccount list`
 
 ## Graph API fallbacks
 
-When the CLI lacks a flag, use `curl` against Graph API and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table.
+When the CLI lacks a flag, use `curl` against Graph API **v26.0** and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table. Do not call v19.0 or v21.0.
 
 ## What NOT to do
 
 - Don't invent CLI commands (`campaign launch`, `insights pull` do not exist)
-- Don't use wrong enum casing (`OUTCOME_SALES` → use `outcome_sales`)
+- Don't use lowercase enums (`outcome_sales`, `learn_more`, `purchase`). The CLI choices are `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`
 - Don't auto-activate campaigns
 - Don't share access tokens between team members

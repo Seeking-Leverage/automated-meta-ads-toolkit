@@ -10,7 +10,7 @@
 # Example:
 #   meta acme-co -o json --no-input ads campaign list
 #   meta acme-co -o json --no-input ads --ad-account-id act_XXX campaign create \
-#     --name "Example" --objective outcome_traffic --daily-budget 5000
+#     --name "Example" --objective OUTCOME_TRAFFIC --daily-budget 5000
 #
 # How to customize for your company:
 #   1. Create a folder under clients/ with your company name
@@ -94,7 +94,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 # Hard spend ceiling: block any budget flag above the client's cap (fail closed if cap unset).
-# Campaign and ad set create/update all use --daily-budget and --lifetime-budget (meta-ads 1.1.0).
+# Campaign and ad set create/update all use --daily-budget and --lifetime-budget (meta-ads 1.3.1).
 # Click rejects shortened flags (--daily-bud) before any API call. There is no params file
 # on those commands; --targeting and --promoted-object JSON are not budget fields.
 check_budget_cap() {

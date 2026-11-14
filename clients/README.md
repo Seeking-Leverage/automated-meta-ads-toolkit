@@ -41,7 +41,7 @@ Optional:
 meta your-client-name auth status
 meta your-client-name -o json --no-input ads campaign list
 meta your-client-name -o json --no-input ads --ad-account-id act_XXX campaign create \
-  --name "My Campaign" --objective outcome_sales --daily-budget 5000
+  --name "My Campaign" --objective OUTCOME_SALES --daily-budget 5000
 ```
 
 Add `bin/` to your PATH, or call `./bin/meta` from the repo root.

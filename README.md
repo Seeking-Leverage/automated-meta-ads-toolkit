@@ -81,7 +81,7 @@ scripts/                              # pause-campaign, pull-insights
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) + Python 3.12+
-- Meta Ads CLI 1.1.0 (tested), installed in a local uv project (default: `~/meta-ads-cli`) — [setup instructions](docs/getting-started.md#step-3-install-the-meta-ads-cli-external-project)
+- Meta Ads CLI 1.3.1 (tested; Marketing API v26.0), installed in a local uv project (default: `~/meta-ads-cli`) — [setup instructions](docs/getting-started.md#step-3-install-the-meta-ads-cli-external-project)
 - Meta Business Manager system user with ad account, Page, and Pixel assigned
 
 ## Spend ceiling

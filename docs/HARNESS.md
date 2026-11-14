@@ -88,9 +88,9 @@ The wrapper reads namespaced vars from the client `.env` and exports both.
 
 Launch logic is an agent skill (markdown procedure), not a web API. The work is inherently agent-driven: read YAML, validate, confirm, run CLI, parse JSON, capture state.
 
-### Tracking params auto-appended
+### Tracking params via `--url-tags`
 
-The launch skill appends standard UTM params to every `link_url`. They are not in YAML to prevent per-campaign drift. See [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
+The launch skill passes standard UTM params as `--url-tags` on creative create. They are not in YAML, and they are not written into `link_url`. See [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
 
 ### Four-file provenance model
 
@@ -109,12 +109,12 @@ The launch skill appends standard UTM params to every `link_url`. They are not i
 2. **`--ad-account-id` is on the `ads` group** — `meta ads --ad-account-id act_XXX campaign list`
 3. **JSON responses are arrays** — parse `.[0].id`, not `.id`
 4. **Human-readable lines precede JSON** — strip before piping to `jq`
-5. **`objective` / `cta` / `custom_event_type` are lowercase** — `outcome_sales`, `learn_more`, `purchase`
-6. **`optimization_goal` is UPPERCASE** — `OFFSITE_CONVERSIONS`, `LINK_CLICKS`
-7. **No `--bid-strategy` flag** — use Graph API directly, log as `out_of_band_patch`
-8. **No `--breakdown ad`** — loop per-ad with `--ad-id` instead
+5. **Enums are uppercase Click choices** — `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`, `OFFSITE_CONVERSIONS`. Other casing is rejected.
+6. **Create IDs are flags** — `adset create --campaign-id`, `ad create --adset-id`. Update and list still take a positional ID (`campaign update CAMPAIGN_ID`, `adset list CAMPAIGN_ID`).
+7. **CBO bid strategy has a default** — omitting `--bid-strategy` on a budgeted campaign sets `LOWEST_COST_WITHOUT_CAP`. Do not patch it through Graph.
+8. **No `--breakdown ad`** — loop per-ad with `--ad-id`. There is no `maximum` date preset; lifetime insights use `--since`.
 9. **New ads show `effective_status: IN_PROCESS`** — review queue; `status` is still `PAUSED`
-10. **`platform_position` + actions blocked** — use Graph API without `actions` field
+10. **`platform_position` + actions blocked** — use `publisher_platform`, or Graph API v26.0 without the `actions` field
 
 ### CLI gaps requiring Graph API
 
@@ -122,9 +122,11 @@ The launch skill appends standard UTM params to every `link_url`. They are not i
 | --- | --- | --- |
 | Create campaign/adset/creative/ad | Yes | — |
 | Pause/activate | Yes | — |
-| Campaign `bid_strategy` | No | `curl` POST to `/{campaign-id}` |
-| Adset placement edits | No | `curl` POST to `/{adset-id}` |
-| Page listing | No | `/{sys_user_id}/assigned_pages` GET |
+| Campaign `bid_strategy` | Yes (`--bid-strategy`; CBO defaults to `LOWEST_COST_WITHOUT_CAP`) | — |
+| Ad set placement edits | No | `curl` POST to `https://graph.facebook.com/v26.0/{adset-id}` |
+| Page listing | Yes (`ads page list`) | If that fails: `GET /v26.0/{sys_user_id}/assigned_pages` |
+
+Graph fallbacks use **v26.0**, the Marketing API version in `facebook-business` 26.0.4 (the SDK pinned by meta-ads 1.3.1). v19.0 and v20.0 are retired. v21.0 is available only until January 21, 2027.
 
 Log all Graph API calls as `out_of_band_patch` events.
 
