@@ -4,24 +4,21 @@ Helper scripts for checks, launch safety, and post-launch operations. Paths are 
 
 Requires `bin/meta` on PATH or run from repo root (scripts resolve paths automatically).
 
-## validate-campaign.sh
+## Check before a write
 
-Checks `campaign.yaml` before any Meta write: required fields, budget against the client cap, creative files, and image dimensions. PNG, JPEG, and GIF are read in Python.
+`bin/check` is the preflight the launch skill runs. It creates nothing.
+
+```bash
+./bin/check acme-co summer-sale-jul26
+```
+
+`validate-campaign.sh` is an extra local check of the same spec (fields, ceiling, image size). Use `bin/check` before a launch. It also asks Meta to validate the campaign without creating it.
 
 ```bash
 ./scripts/validate-campaign.sh acme-co summer-sale-jul26
 ```
 
-## activate-campaign.sh
-
-Sets the campaign, ad set, and ads recorded in `state.json` to ACTIVE. `bin/meta` blocks `--status ACTIVE` on any other command.
-
-```bash
-./scripts/activate-campaign.sh --dry-run acme-co summer-sale-jul26
-./scripts/activate-campaign.sh --confirm acme-co summer-sale-jul26
-```
-
-Review [docs/02-review-and-launch.md](../docs/02-review-and-launch.md) first. This spends money.
+There is no script that sets a campaign to ACTIVE. Start it in Ads Manager. See [SAFETY.md](../SAFETY.md).
 
 ## graph.sh
 
@@ -34,12 +31,15 @@ Calls the Graph API with the client token kept off the command line. Budget and 
 
 ## pause-campaign.sh
 
-Pauses all resources recorded in `state.json` (ads → ad set → campaign). A failed ad update does not skip the campaign. Never deletes. Appends `ops.log`.
+Pauses all resources recorded in `state.json` (ads → ad set → campaign). Never deletes.
+
+A person runs this from their own terminal. It asks them to type the campaign name, and the name has to match. An agent, or any run without a terminal, is refused. The person can also pause the campaign in Ads Manager.
 
 ```bash
 ./scripts/pause-campaign.sh acme-co summer-sale-jul26
-./scripts/pause-campaign.sh --dry-run acme-co summer-sale-jul26
 ```
+
+`--dry-run` prints the updates and pauses nothing. It still has to be run from a terminal.
 
 ## pull-insights.sh
 
@@ -52,7 +52,7 @@ Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/
 
 Outputs:
 
-- `lifetime-summary.json`
+- `lifetime-summary.json` (`--since 2010-01-01`; the CLI has no `maximum` date preset)
 - `last-30d-summary.json`
 - `last-7d-summary.json`
 - `mtd-summary.json`

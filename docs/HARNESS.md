@@ -14,7 +14,10 @@ For setup instructions, see [self-service-setup.md](self-service-setup.md) (full
 └── pyproject.toml                       ← depends on meta-ads package
 
 automated-meta-ads-toolkit/              ← this repo
-├── bin/meta                             ← bash wrapper (loads client .env, execs CLI)
+├── bin/meta                             ← bash wrapper (loads client .env, ceiling, paused creates)
+├── bin/check                            ← preflight, creates nothing
+├── bin/migrate-specs                    ← uppercase old enums
+├── bin/meta-id                          ← print the new object id
 ├── clients/
 │   └── <client>/
 │       ├── .env                         ← credentials (gitignored)
@@ -65,13 +68,15 @@ Campaign intent lives in `campaign.yaml` under git. This makes specs diffable, r
 
 ### Everything creates PAUSED
 
-`bin/meta` rejects `--status` unless the value is `PAUSED`. The pinned CLI also creates objects paused when the flag is omitted. Turning objects on is `scripts/activate-campaign.sh --confirm`, which is the only path that may send `ACTIVE`, or a person in Ads Manager.
+Every create has to pass `--status PAUSED`. `bin/meta` refuses a create that does not, and refuses `--status ACTIVE`. Starting a campaign is a human action in Ads Manager. See [SAFETY.md](../SAFETY.md).
+
+### A person pauses
+
+`scripts/pause-campaign.sh` runs only in an interactive terminal and asks the person to type the campaign name. Agents may recommend a pause. They do not run one.
 
 ### Spend ceiling per client
 
-`bin/meta` reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS` from that client's `.env`. A `--daily-budget` or `--lifetime-budget` above the cap, or a budget flag with the cap missing, stops before the CLI runs. Flags that merely look like those names (`--daily-bud`, `--lifetime-budget-extra`) are refused too. `scripts/graph.sh` refuses `daily_budget` and `lifetime_budget` fields. `uv run meta` invoked on its own does not apply the ceiling.
-
-The client `.env` is parsed. It is not executed, and only `META_*` keys are loaded, so a `PATH=` line or a `$(...)` value cannot change what the wrapper runs.
+`bin/meta` reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS` from that client's `.env`. `--daily-budget` and `--bid-amount` are checked against the daily ceiling. `--lifetime-budget` and `--spend-cap` are checked against the lifetime ceiling. A flag above the ceiling, or a money flag with that ceiling missing, stops before the CLI runs. Reads still run. `uv run meta` invoked on its own does not apply the ceiling.
 
 ### CLI lives outside the repo
 
@@ -90,9 +95,9 @@ The wrapper reads namespaced vars from the client `.env` and exports both.
 
 Launch logic is an agent skill (markdown procedure), not a web API. The work is inherently agent-driven: read YAML, validate, confirm, run CLI, parse JSON, capture state.
 
-### Tracking params auto-appended
+### Tracking params via `--url-tags`
 
-The launch skill appends standard UTM params to every `link_url`. They are not in YAML to prevent per-campaign drift. See [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
+The launch skill passes standard UTM params as `--url-tags` on creative create. They are not in YAML, and they are not written into `link_url`. See [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
 
 ### Four-file provenance model
 
@@ -109,24 +114,27 @@ The launch skill appends standard UTM params to every `link_url`. They are not i
 
 1. **`-o json` is top-level** — `meta -o json --no-input ads ...` (not after `ads`)
 2. **`--ad-account-id` is on the `ads` group** — `meta ads --ad-account-id act_XXX campaign list`
-3. **JSON responses are arrays** — parse `.[0].id`, not `.id`
+3. **JSON responses are arrays** — `bin/meta-id` prints `.[0].id`. Do not parse it by hand.
 4. **Human-readable lines precede JSON** — strip before piping to `jq`
-5. **`objective` / `cta` / `custom_event_type` are lowercase** — `outcome_sales`, `learn_more`, `purchase`
-6. **`optimization_goal` is UPPERCASE** — `OFFSITE_CONVERSIONS`, `LINK_CLICKS`
-7. **No `--bid-strategy` flag** — use `scripts/graph.sh`, log as `out_of_band_patch`
-8. **No `--breakdown ad`** — loop per-ad with `--ad-id` instead
+5. **Enums are uppercase Click choices** — `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`, `OFFSITE_CONVERSIONS`. Other casing is rejected.
+6. **Create IDs are flags** — `adset create --campaign-id`, `ad create --adset-id`. Update and list still take a positional ID (`campaign update CAMPAIGN_ID`, `adset list CAMPAIGN_ID`).
+7. **CBO bid strategy has a default** — omitting `--bid-strategy` on a budgeted campaign sets `LOWEST_COST_WITHOUT_CAP`. Do not patch it through Graph.
+8. **No `--breakdown ad`** — loop per-ad with `--ad-id`. There is no `maximum` date preset; lifetime insights use `--since`.
 9. **New ads show `effective_status: IN_PROCESS`** — review queue; `status` is still `PAUSED`
-10. **`platform_position` + actions blocked** — use Graph API without `actions` field
+10. **`platform_position` + actions blocked** — use `publisher_platform`, or Graph API v26.0 without the `actions` field
 
 ### CLI gaps requiring Graph API
 
 | Capability | CLI | Workaround |
 | --- | --- | --- |
 | Create campaign/adset/creative/ad | Yes | — |
-| Pause/activate | Yes | — |
-| Campaign `bid_strategy` | No | `scripts/graph.sh <client> POST <campaign-id> bid_strategy=LOWEST_COST_WITHOUT_CAP` |
-| Adset placement edits | No | `scripts/graph.sh` POST to the ad set id (no budget or status fields) |
-| Page listing | No | `scripts/graph.sh <client> GET <sys_user_id>/assigned_pages fields=id,name` |
+| Pause | Yes (`--status PAUSED`) | A person runs `scripts/pause-campaign.sh` or uses Ads Manager |
+| Start (set ACTIVE) | The CLI can | This toolkit refuses it. Start in Ads Manager |
+| Campaign `bid_strategy` | Yes (`--bid-strategy`; CBO defaults to `LOWEST_COST_WITHOUT_CAP`) | — |
+| Ad set placement edits | No | `curl` POST to `https://graph.facebook.com/v26.0/{adset-id}` |
+| Page listing | Yes (`ads page list`) | If that fails: `GET /v26.0/{sys_user_id}/assigned_pages` |
+
+Graph fallbacks use **v26.0**, the Marketing API version in `facebook-business` 26.0.4 (the SDK pinned by meta-ads 1.3.1). v19.0 and v20.0 are retired. v21.0 is available only until January 21, 2027.
 
 Log all Graph API calls as `out_of_band_patch` events.
 
@@ -140,7 +148,7 @@ See [getting-started.md](getting-started.md) for the full walkthrough. Summary:
 2. Clone this repo, add `bin/` to PATH
 3. Install Meta Ads CLI at `~/meta-ads-cli`
 4. Create system user + assign ad account, Page, Pixel
-5. Copy `clients/client-example` → `clients/your-client`
+5. Copy `clients/example-client` → `clients/your-client`
 6. Fill in `.env`
 7. Verify: `meta your-client auth status`
 8. Scaffold + launch first campaign via skills

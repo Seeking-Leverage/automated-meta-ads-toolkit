@@ -10,7 +10,7 @@ See [docs/getting-started.md](../../docs/getting-started.md) for the full walkth
 2. Clone this repo, add `bin/` to PATH
 3. Create a system user in Business Manager with `ads_management` + `ads_read` scopes
 4. Assign ad account, Facebook Page, and Pixel to the system user
-5. Copy `clients/client-example` → `clients/<client>`, fill in `.env`
+5. Copy `clients/example-client` → `clients/<client>`, fill in `.env`
 6. Verify: `meta <client> auth status`
 
 Credentials live in `clients/<client>/.env` — never in the repo root, never in shell history.
@@ -43,11 +43,13 @@ meta acme-co --ad-account-id act_XXX ads campaign list
 
 - **Reads** (list, get, insights, validate): run freely
 - **Writes** (create, update): show the exact command, wait for explicit user "go" or "yes", then run. Every write. No batching.
-- **All creates stay PAUSED** — do not pass `--status`. `bin/meta` rejects any status other than `PAUSED`. Activation is `scripts/activate-campaign.sh --confirm <client> <slug>` after the review checklist.
+- **Run `bin/check <client> <slug>` before the first write.** If it fails, stop. It creates nothing.
+- **All creates pass `--status PAUSED`.** `bin/meta` refuses a create that does not.
+- **Agents never start or pause a campaign.** They may recommend it. Do not pass `--status ACTIVE`. Do not run `scripts/pause-campaign.sh`. The person starts a campaign in Ads Manager, and pauses it from their own terminal or in Ads Manager.
 - **Never use `--force`**
-- **Never delete** — pause instead
+- **Never delete**
 - **After every write**, show the returned JSON to the user
-- **Parse JSON as array** — use `.[0].id`; strip human-readable lines before `jq`
+- **Read new ids with `bin/meta-id`** — do not parse `.[0].id` by hand
 - **Redact tokens** in logs — `access_token=***REDACTED***`
 
 ## Campaign paths
@@ -66,24 +68,22 @@ Creative asset paths in CLI commands must be **absolute** (the CLI runs from `~/
 
 ## Asset ID discovery
 
-System user tokens typically lack `business_management` scope:
-
-- `me/accounts` returns empty for system users
-- `ads page list` requires `business_management`
+System user tokens often lack `business_management`, so `me/accounts` is empty.
 
 What works:
 
-- Assigned pages: `scripts/graph.sh <client> GET <sys_user_id>/assigned_pages fields=id,name`
+- Pages: `meta <client> -o json --no-input ads page list`
+- If page list fails: `curl "https://graph.facebook.com/v26.0/<sys_user_id>/assigned_pages?access_token=$TOKEN&fields=id,name"`
 - Pixel by ID: `meta <client> -o json --no-input ads dataset get <pixel_id>`
 - Ad accounts: `meta <client> -o json --no-input ads adaccount list`
 
 ## Graph API fallbacks
 
-When the CLI lacks a flag, use `curl` against Graph API and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table.
+When the CLI lacks a flag, use `curl` against Graph API **v26.0** and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table. Do not call v19.0 or v21.0.
 
 ## What NOT to do
 
 - Don't invent CLI commands (`campaign launch`, `insights pull` do not exist)
-- Don't use wrong enum casing (`OUTCOME_SALES` → use `outcome_sales`)
-- Don't auto-activate campaigns
+- Don't use lowercase enums (`outcome_sales`, `learn_more`, `purchase`). The CLI choices are `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`. `./bin/migrate-specs --write` uppercases old specs.
+- Don't start or pause campaigns. Recommend it. The person does it.
 - Don't share access tokens between team members

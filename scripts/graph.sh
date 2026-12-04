@@ -76,7 +76,7 @@ for kv in "$@"; do
       exit 3
       ;;
     STATUS)
-      echo "error: status changes go through scripts/pause-campaign.sh or scripts/activate-campaign.sh --confirm" >&2
+      echo "Refused: status changes are not sent through Graph. Pause with scripts/pause-campaign.sh from your own terminal, or change status in Ads Manager. This toolkit never starts a campaign." >&2
       exit 3
       ;;
     ACCESS_TOKEN)

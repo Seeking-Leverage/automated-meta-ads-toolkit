@@ -123,11 +123,13 @@ echo "The folder name is when this snapshot was saved. It does not change the da
 echo "Output: $OUT_DIR"
 echo ""
 
-pull "$OUT_DIR/lifetime-summary.json" insights get --campaign-id "$CAMPAIGN_ID" --date-preset maximum --fields "$FIELDS" || true
-pull "$OUT_DIR/last-30d-summary.json" insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_30d --fields "$FIELDS" || true
-pull "$OUT_DIR/last-7d-summary.json" insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d --fields "$FIELDS" || true
-pull "$OUT_DIR/mtd-summary.json" insights get --campaign-id "$CAMPAIGN_ID" --date-preset this_month --fields "$FIELDS" || true
-pull "$OUT_DIR/last-7d-by-platform.json" insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d --fields "$FIELDS" --breakdown publisher_platform || true
+# meta-ads 1.3.1 has no date_preset=maximum. --since with no --until is the lifetime snapshot.
+# A failed pull is recorded and the rest still run.
+pull "$OUT_DIR/lifetime-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --since 2010-01-01 --fields "$FIELDS" || true
+pull "$OUT_DIR/last-30d-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_30d  --fields "$FIELDS" || true
+pull "$OUT_DIR/last-7d-summary.json"      insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" || true
+pull "$OUT_DIR/mtd-summary.json"          insights get --campaign-id "$CAMPAIGN_ID" --date-preset this_month --fields "$FIELDS" || true
+pull "$OUT_DIR/last-7d-by-platform.json"  insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" --breakdown publisher_platform || true
 
 ADS_LEN="$(jq '(.ads // []) | length' "$STATE_FILE")"
 if [[ "$ADS_LEN" -gt 0 ]]; then

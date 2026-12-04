@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Print the object id from Meta Ads CLI output.
+
+Reads stdin. Human-readable lines before the JSON are ignored.
+Prints the id and exits 0. Exits 1 when the id is missing.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+
+
+def extract_id(value):
+    if isinstance(value, list):
+        if not value:
+            return None
+        return extract_id(value[0])
+    if isinstance(value, dict):
+        found = value.get("id")
+        if found is None or found == "":
+            return None
+        return str(found)
+    return None
+
+
+def iter_json_values(text: str):
+    decoder = json.JSONDecoder()
+    index = 0
+    length = len(text)
+    while index < length:
+        if text[index] not in "[{":
+            index += 1
+            continue
+        try:
+            value, end = decoder.raw_decode(text, index)
+        except json.JSONDecodeError:
+            index += 1
+            continue
+        yield value
+        index = end
+
+
+def main() -> int:
+    text = sys.stdin.read()
+    found = None
+    for value in iter_json_values(text):
+        found = extract_id(value)
+        if found:
+            break
+    if not found:
+        print(
+            "No object id in the CLI output. The create may have failed. Nothing was saved.",
+            file=sys.stderr,
+        )
+        return 1
+    print(found)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
