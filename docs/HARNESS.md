@@ -134,7 +134,7 @@ The launch skill passes standard UTM params as `--url-tags` on creative create. 
 | Ad set placement edits | No | `curl` POST to `https://graph.facebook.com/v26.0/{adset-id}` |
 | Page listing | Yes (`ads page list`) | If that fails: `GET /v26.0/{sys_user_id}/assigned_pages` |
 
-Graph fallbacks use **v26.0**, the Marketing API version in `facebook-business` 26.0.4 (the SDK pinned by meta-ads 1.3.1). v19.0 and v20.0 are retired. v21.0 is available only until January 21, 2027.
+Graph fallbacks use the version assigned in `bin/lib/graph-version.sh` (currently v26.0). That is the Marketing API version bundled with meta-ads 1.3.1. Older versions are retired. Do not call any other version.
 
 Log all Graph API calls as `out_of_band_patch` events.
 

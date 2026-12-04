@@ -14,8 +14,6 @@
 
 set -euo pipefail
 
-GRAPH_VERSION="v21.0"
-
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || $# -lt 3 ]]; then
   echo "usage: $(basename "$0") <client> GET|POST <path> [key=value...]" >&2
   exit 2
@@ -31,6 +29,9 @@ HARNESS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source-path=SCRIPTDIR
 # shellcheck source=../bin/lib/client-env.sh
 source "$HARNESS_DIR/bin/lib/client-env.sh"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=../bin/lib/graph-version.sh
+source "$HARNESS_DIR/bin/lib/graph-version.sh"
 
 validate_client_name "$CLIENT" || exit 2
 
@@ -107,7 +108,7 @@ PY
 )
 fi
 
-url="https://graph.facebook.com/${GRAPH_VERSION}/${PATH_PART}"
+url="https://graph.facebook.com/${META_GRAPH_VERSION}/${PATH_PART}"
 if [[ -n "$query" ]]; then
   url="${url}?${query}"
 fi

@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Copy the tracked tree into a new folder with one commit and no history.
+# Does not create a GitHub repo and does not add a remote.
+#
+# Usage: bin/export-public <target-dir>
+
+set -euo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" || $# -ne 1 || "$1" == -* ]]; then
+  echo "usage: bin/export-public <target-dir>" >&2
+  exit 2
+fi
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TARGET="$1"
+DENYLIST="$ROOT/.export-denylist"
+
+parent="$(dirname "$TARGET")"
+mkdir -p "$parent"
+parent="$(cd "$parent" && pwd)"
+TARGET="$parent/$(basename "$TARGET")"
+if [[ -e "$TARGET" ]] && [[ -n "$(find "$TARGET" -mindepth 1 -print -quit 2>/dev/null)" ]]; then
+  echo "Refused: $TARGET already exists and is not empty. Pick a new folder." >&2
+  exit 2
+fi
+case "$TARGET" in
+  "$ROOT"|"$ROOT"/*)
+    echo "Refused: the target is inside this repository. Pick a folder outside it." >&2
+    exit 2
+    ;;
+esac
+mkdir -p "$TARGET"
+
+keep_file() {
+  local rel="$1"
+  case "$rel" in
+    .env|*/.env|*/.env.*) return 1 ;;
+    state.json|*/state.json) return 1 ;;
+    *.log|*/launch.log) return 1 ;;
+    .export-denylist) return 1 ;;
+  esac
+  if [[ "$rel" == */insights/* && "$rel" != */insights/.gitkeep ]]; then
+    return 1
+  fi
+  if [[ "$rel" == clients/* && "$rel" != clients/README.md && "$rel" != clients/example-client && "$rel" != clients/example-client/* ]]; then
+    return 1
+  fi
+  return 0
+}
+
+while IFS= read -r -d '' rel; do
+  keep_file "$rel" || continue
+  if [[ ! -f "$ROOT/$rel" ]]; then
+    continue
+  fi
+  mkdir -p "$TARGET/$(dirname "$rel")"
+  cp -p "$ROOT/$rel" "$TARGET/$rel"
+done < <(git -C "$ROOT" ls-files -z)
+
+set +e
+scan="$(python3 - "$TARGET" "$DENYLIST" << 'PY'
+import re
+import sys
+from pathlib import Path
+
+target = Path(sys.argv[1])
+denylist_path = Path(sys.argv[2])
+allowed_accounts = {"act_1234567890"}
+allowed_ids = {"123456789012345"}
+token_re = re.compile(r"EAA[A-Za-z0-9]{20,}")
+account_re = re.compile(r"act_[0-9]{8,}")
+id_re = re.compile(
+    r"(?i)(?:page_id|pixel_id|META_PAGE_ID|META_PIXEL_ID)\s*[:=]\s*[\"']?([0-9]{10,})"
+)
+def mask(value: str) -> str:
+    if value.startswith("act_"):
+        return "act_***"
+    if value.startswith("EAA"):
+        return "EAA***"
+    if not value:
+        return "***"
+    return value[0] + "***"
+
+names = []
+if denylist_path.is_file():
+    for raw in denylist_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line:
+            names.append(line)
+
+findings = []
+for path in sorted(p for p in target.rglob("*") if p.is_file() and ".git" not in p.parts):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        continue
+    rel = path.relative_to(target).as_posix()
+    for number, line in enumerate(text.splitlines(), 1):
+        for match in token_re.finditer(line):
+            findings.append(f"{rel}:{number}: token {mask(match.group(0))}")
+        for match in account_re.finditer(line):
+            if match.group(0) not in allowed_accounts:
+                findings.append(f"{rel}:{number}: ad account id {mask(match.group(0))}")
+        for match in id_re.finditer(line):
+            if match.group(1) not in allowed_ids:
+                kind = "page id" if "page" in match.group(0).lower() else "pixel id"
+                findings.append(f"{rel}:{number}: {kind} {mask(match.group(1))}")
+        for name in names:
+            pattern = re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(name) + r"(?![A-Za-z0-9_-])", re.IGNORECASE)
+            if pattern.search(line):
+                findings.append(f"{rel}:{number}: client name {mask(name)}")
+                break
+
+if findings:
+    print("\n".join(findings))
+    sys.exit(1)
+sys.exit(0)
+PY
+)"
+scan_code=$?
+set -e
+
+if [[ "$scan_code" -ne 0 ]]; then
+  echo "Refused: the public copy has secrets or client data. No commit was made." >&2
+  printf '%s\n' "$scan"
+  exit 1
+fi
+
+git -C "$TARGET" init -b main >/dev/null
+git -C "$TARGET" add -- .
+git -C "$TARGET" \
+  -c user.name="Automated Meta Ads Toolkit" \
+  -c user.email="export@localhost" \
+  commit -m "Initial public commit." >/dev/null
+
+echo "Public copy: $TARGET"
+echo "Commits: $(git -C "$TARGET" rev-list --count HEAD)"
+echo "Scan: clean"
+echo
+echo "Next steps:"
+echo "1. Create a new public repository on GitHub. Leave this working repository private."
+echo "2. Turn on secret scanning and push protection on the new repository."
+echo "3. Push this folder. Do not add a remote to the working repository."
+echo "   cd $TARGET"
+echo "   git remote add origin git@github.com:<you>/<repo>.git"
+echo "   git push -u origin main"
