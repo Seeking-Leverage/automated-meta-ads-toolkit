@@ -79,7 +79,7 @@ What works:
 
 ## Graph API fallbacks
 
-When the CLI lacks a flag, use `curl` against Graph API **v26.0** and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table. Do not call v19.0 or v21.0.
+When the CLI lacks a flag, use `curl` against the Graph version in `bin/lib/graph-version.sh` (currently v26.0) and log as `out_of_band_patch` in `launch.log`. See [docs/HARNESS.md](../../docs/HARNESS.md) for the gap table. Do not call any other version.
 
 ## What NOT to do
 

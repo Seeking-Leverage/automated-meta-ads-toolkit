@@ -50,6 +50,10 @@ You can also pause the campaign yourself in Ads Manager.
 
 An agent may recommend a pause. It may not run one.
 
+## Publishing
+
+The history of the working repository must never be published. A public copy is a new repository with one commit, made by `bin/export-public`. See the Publishing section of the README.
+
 ## What this does not stop
 
 These checks live in the scripts on your machine. Someone who can run programs on that machine could call the Meta API some other way. Ads Manager is still the place a campaign is started. Keep the system-user token in `.env` or in 1Password, and do not put it in git, docs, logs, or tests.

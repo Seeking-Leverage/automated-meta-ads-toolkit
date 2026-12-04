@@ -1,0 +1,6 @@
+# One real client or brand name per line.
+# bin/export-public reads .export-denylist, which is gitignored, and refuses
+# the public copy if any of those names appear. Do not put real names in this
+# example file.
+#
+# example-name

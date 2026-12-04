@@ -32,6 +32,10 @@ jobs:
         run: bash tests/pause-campaign.sh
       - name: Test graph, validate, and insights
         run: bash tests/harness.sh
+      - name: Test Graph API version
+        run: bash tests/graph-version.sh
+      - name: Test public export
+        run: bash tests/export-public.sh
       - name: Pinned CLI help smoke
         run: |
           cd ~/meta-ads-cli
