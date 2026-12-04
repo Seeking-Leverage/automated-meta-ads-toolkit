@@ -30,6 +30,18 @@ git push -u origin main
 git pull upstream main
 ```
 
+## Publishing
+
+The working repository is the private copy. It holds real client folders and the history of the toolkit. That history must never be published. Do not make the working repository public, and do not push it to a public remote.
+
+`bin/export-public <folder>` builds the public copy. It takes the tracked files, leaves out every real client folder, every `.env`, `state.json`, insight pull, and log, and keeps `clients/example-client/` with its placeholders. The new folder has one commit and none of the working history. The command then scans the copy. A denylist of real client names lives in `.export-denylist`, which is gitignored, so the names are never committed. If the scan finds a token, an account id, a page id, a pixel id, or a denylisted name, it stops and prints the file and line with the value masked.
+
+After a clean scan:
+
+1. Create a new public repository on GitHub. Leave the working repository private.
+2. Turn on secret scanning and push protection on the new repository.
+3. Push the new folder. Do not add a remote to the working repository.
+
 ## Set up one client
 
 Plan on about 30 minutes. Most of that is Meta Business Manager, not this repo. Deeper notes, including Linux, are in [docs/self-service-setup.md](docs/self-service-setup.md). The rules that keep money from moving by accident are in [SAFETY.md](SAFETY.md).

@@ -1,3 +1,6 @@
+# Real client names for bin/export-public. Never commit the real list.
+.export-denylist
+
 # Credentials — never commit
 .env
 **/.env
