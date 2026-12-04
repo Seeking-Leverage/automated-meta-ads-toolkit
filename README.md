@@ -30,90 +30,140 @@ git push -u origin main
 git pull upstream main
 ```
 
-## Quick start
+## Set up one client
 
-**New here?** Follow the self-service guide: **[docs/self-service-setup.md](docs/self-service-setup.md)** — clone, install the CLI, customize the harness for your ad accounts, and launch your first PAUSED campaign. Includes Linux/WSL notes and a private-repo workflow for agencies.
+Plan on about 30 minutes. Most of that is Meta Business Manager, not this repo. Deeper notes, including Linux, are in [docs/self-service-setup.md](docs/self-service-setup.md). The rules that keep money from moving by accident are in [SAFETY.md](SAFETY.md).
 
-Shorter path: [docs/getting-started.md](docs/getting-started.md)
+### 1. Install the tools
+
+Install [uv](https://docs.astral.sh/uv/). It brings its own Python. You also need `jq` (`brew install jq` on a Mac).
+
+Install Meta Ads CLI 1.3.1 beside this repo, not inside it:
+
+```bash
+mkdir -p ~/meta-ads-cli && cd ~/meta-ads-cli
+uv init --python 3.12 --no-readme --no-pin-python --bare
+uv add "meta-ads==1.3.1"
+uv run meta --version
+```
+
+### 2. Clone this repo
 
 ```bash
 git clone https://github.com/Seeking-Leverage/automated-meta-ads-toolkit.git
 cd automated-meta-ads-toolkit
-chmod +x bin/meta
+chmod +x bin/meta bin/check bin/migrate-specs bin/meta-id
 export PATH="$PWD/bin:$PATH"
-
-cp -r clients/client-example clients/your-client
-cp clients/your-client/.env.example clients/your-client/.env
-# Edit .env with your Meta credentials
-
-meta your-client auth status
-meta your-client -o json --no-input ads campaign list
 ```
 
-## How campaigns work
+### 3. Create a system user and copy the example client
 
-There is no `meta campaign launch` CLI command. The workflow is:
+In [Meta Business Manager](https://business.facebook.com): **Business Settings → Users → System Users**. Create a system user, assign this ad account, the Facebook Page, and the Pixel, then generate a token. Use `ads_read` for reporting. Add `ads_management` only if this client will create campaigns.
 
-1. **Scaffold** — `/scaffold-meta-campaign <client> <slug>` creates the folder + starter `campaign.yaml`
-2. **Edit** — add creative assets and fill in copy, budget, targeting
-3. **Launch** — `/launch-meta-campaign <client> <slug>` walks the CLI chain with per-step confirmation
-4. **Review** — activate in Meta Ads Manager only after you are satisfied
+```bash
+cp -r clients/example-client clients/acme-co
+cp clients/acme-co/.env.example clients/acme-co/.env
+```
 
-See [docs/new-campaign-playbook.md](docs/new-campaign-playbook.md).
+Edit `clients/acme-co/.env`. Put the token in `META_ADS_ACCESS_TOKEN` and the ad account in `META_ADS_ACCOUNT_ID` (it starts with `act_`). Set `META_PAGE_ID` to the Page id. Leave the ceilings unless you want a lower cap than the example: **$100/day** (`META_MAX_DAILY_BUDGET_CENTS=10000`) and **$3,000 lifetime** (`META_MAX_LIFETIME_BUDGET_CENTS=300000`).
+
+A 1Password reference works in place of the token: `META_ADS_ACCESS_TOKEN=op://Vault/item/field`.
+
+Check the token:
+
+```bash
+meta acme-co auth status
+meta acme-co -o json --no-input ads campaign list
+```
+
+### 4. Run the check
+
+The example campaign is `clients/acme-co/campaigns/example-traffic-jul26/`. Open `campaign.yaml` and replace the placeholder copy, link, and page id. Add a jpg or png at `images/feed-v1.jpg`. It must be at least 1080×1080 and between 4:5 and 1.91:1 (a square feed image is fine). Story (9:16) images are not supported in this version.
+
+```bash
+./bin/check acme-co example-traffic-jul26
+```
+
+Each problem is one plain line. Nothing is created in Meta. When the check passes, it has only asked Meta to validate the campaign.
+
+Older specs with lowercase values (`outcome_traffic`, `learn_more`, `purchase`) need a one-time conversion. Preview it, then write it. Running it again changes nothing.
+
+```bash
+./bin/migrate-specs
+./bin/migrate-specs --write
+```
+
+### 5. Launch paused
+
+There is no "go live" command here. An agent can build the campaign. It cannot start it.
+
+With an agent that can read `.claude/skills/`:
+
+```
+/launch-meta-campaign acme-co example-traffic-jul26
+```
+
+The agent runs `bin/check` first and stops if it fails. Every create is `--status PAUSED`. You confirm each write. IDs are saved in `state.json`.
+
+Or create the four objects yourself. Every create needs `--status PAUSED`. Read the new id with `bin/meta-id` instead of parsing JSON by hand. The full commands are in [docs/01-campaign-setup-guide.md](docs/01-campaign-setup-guide.md).
+
+### 6. Start it in Ads Manager
+
+Open the paused campaign in [Ads Manager](https://adsmanager.facebook.com), review the ad, and turn it on there. This toolkit refuses `--status ACTIVE`.
+
+To pause later, run this yourself in your own terminal and type the campaign name when asked. An agent cannot run it.
+
+```bash
+./scripts/pause-campaign.sh acme-co example-traffic-jul26
+```
+
+## How money is capped
+
+`meta` (that is, `bin/meta`) refuses any of these when the amount is above the client's ceiling, or when that ceiling is missing from `.env`:
+
+| Flag | Checked against |
+| --- | --- |
+| `--daily-budget` | `META_MAX_DAILY_BUDGET_CENTS` |
+| `--bid-amount` | `META_MAX_DAILY_BUDGET_CENTS` |
+| `--lifetime-budget` | `META_MAX_LIFETIME_BUDGET_CENTS` |
+| `--spend-cap` | `META_MAX_LIFETIME_BUDGET_CENTS` |
+
+Listing campaigns and pulling insights are not money writes, so they still run. `uv run meta` inside `~/meta-ads-cli` skips this gate. Use `meta` or `./bin/meta`.
 
 ## Project structure
 
 ```
-bin/meta                              # CLI wrapper
-clients/<client>/
-  .env                                # credentials (gitignored)
-  goals.md                            # optimization vs success metrics
-  campaigns/<slug>/
-    campaign.yaml                     # intent
-    state.json                        # captured IDs
-    launch.log                        # launch timeline
-    images/ videos/ insights/
-docs/                                 # setup guide, schema, playbooks
-scripts/                              # pause-campaign, pull-insights
-.claude/skills/                       # scaffold + launch skills
+bin/meta                 # wrapper: credentials, ceiling, paused creates
+bin/check                # preflight, creates nothing
+bin/migrate-specs        # uppercase old enums
+bin/meta-id              # print the new object id
+clients/example-client/  # placeholders only
+clients/<client>/.env    # token and ceilings (gitignored)
+scripts/pause-campaign.sh
+SAFETY.md
 ```
 
-## Requirements
-
-- [uv](https://docs.astral.sh/uv/) + Python 3.12+
-- Meta Ads CLI 1.1.0 (tested), installed in a local uv project (default: `~/meta-ads-cli`) — [setup instructions](docs/getting-started.md#step-3-install-the-meta-ads-cli-external-project)
-- Meta Business Manager system user with ad account, Page, and Pixel assigned
-
-## Spend ceiling
-
-Each client `.env` sets the most you are willing to spend, in cents. The example starts at **$100/day** (`META_MAX_DAILY_BUDGET_CENTS=10000`) and **$3,000 lifetime** (`META_MAX_LIFETIME_BUDGET_CENTS=300000`). Change those two numbers for each client.
-
-`meta` refuses a create or update when `--daily-budget` or `--lifetime-budget` is above that client's cap, and it refuses the command if a cap line is missing. Abbreviated budget flags such as `--daily-bud` are refused as well. `--status` must be `PAUSED`; activation is `scripts/activate-campaign.sh --confirm`. Nothing is sent to Meta when a check fails. Listing campaigns and pulling insights are not budget writes, so they still run.
-
-Use `meta` or `./bin/meta`. Running `uv run meta` inside `~/meta-ads-cli` skips the ceiling.
+Real client folders, `.env`, `state.json`, insight pulls, and logs are gitignored.
 
 ## Documentation
 
 | Doc | What it covers |
 | --- | --- |
-| [self-service-setup.md](docs/self-service-setup.md) | **Start here** — clone, customize, and launch on your own |
-| [getting-started.md](docs/getting-started.md) | Shorter setup path |
+| [SAFETY.md](SAFETY.md) | Ceiling, paused creates, human-only start and pause |
+| [self-service-setup.md](docs/self-service-setup.md) | Longer setup, Linux, private-repo workflow |
+| [getting-started.md](docs/getting-started.md) | Same setup, with Business Manager detail |
 | [new-campaign-playbook.md](docs/new-campaign-playbook.md) | Launch workflow |
-| [02-review-and-launch.md](docs/02-review-and-launch.md) | Pre-activation checklist |
-| [03-performance-analysis.md](docs/03-performance-analysis.md) | Post-launch monitoring |
+| [02-review-and-launch.md](docs/02-review-and-launch.md) | What to review before you start a campaign |
 | [04-campaign-spec-schema.md](docs/04-campaign-spec-schema.md) | `campaign.yaml` reference |
-| [HARNESS.md](docs/HARNESS.md) | Architecture and design decisions |
-| [clients/README.md](clients/README.md) | Managing multiple clients |
-
-**Example campaign:** `clients/client-example/campaigns/example-traffic-jul26/`
+| [HARNESS.md](docs/HARNESS.md) | How the pieces fit |
+| [clients/README.md](clients/README.md) | More than one client |
 
 ## Scripts
 
 ```bash
-./scripts/validate-campaign.sh <client> <slug>         # check campaign.yaml before any write
-./scripts/pause-campaign.sh <client> <slug>            # pause all resources
-./scripts/activate-campaign.sh --confirm <client> <slug>  # the only CLI path to ACTIVE
-./scripts/pull-insights.sh <client> <slug>             # snapshot performance data
+./bin/check <client> <slug>
+./scripts/pause-campaign.sh <client> <slug>    # you, at a terminal
+./scripts/pull-insights.sh <client> <slug>
 ```
 
 See [scripts/README.md](scripts/README.md).

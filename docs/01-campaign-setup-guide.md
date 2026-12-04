@@ -4,7 +4,14 @@ Manual step-by-step for creating a campaign via the CLI. For the automated path,
 
 This produces a fully built campaign (campaign → ad set → creative → ad) in **PAUSED** status.
 
-Before the first write, run `scripts/validate-campaign.sh <client> <slug>`. Creative paths passed to `--image` must be absolute: `meta` runs the CLI from `~/meta-ads-cli`, not the repo root.
+Before the first create, run `./bin/check your-client <slug>`. If it prints a problem, fix that and run it again. It creates nothing.
+
+Every create below includes `--status PAUSED`. `bin/meta` refuses the command without it. Pipe the output through `bin/meta-id` to print the new id:
+
+```bash
+output="$(meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX campaign create ...)"
+campaign_id="$(printf '%s\n' "$output" | bin/meta-id)"
+```
 
 ## Prerequisites
 
@@ -29,28 +36,35 @@ Exit code 3 on auth status means the token expired — generate a new one in Bus
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX campaign create \
   --name "Your Campaign Name" \
-  --objective outcome_sales \
-  --daily-budget 5000
+  --objective OUTCOME_SALES \
+  --daily-budget 5000 \
+  --status PAUSED
 ```
 
-Budget is in cents (5000 = $50/day). `meta` refuses the command when that number is above `META_MAX_DAILY_BUDGET_CENTS` in the client's `.env`, and nothing is sent to Meta. Save the campaign ID from the JSON response (`.[0].id`).
+Budget is in cents (5000 = $50/day). `meta` refuses the command when that number is above the client's ceiling, and nothing is sent to Meta. The same ceiling covers `--lifetime-budget`, `--spend-cap`, and `--bid-amount`. See [SAFETY.md](../SAFETY.md). Save the campaign id with `bin/meta-id`.
 
-Valid objectives (lowercase): `outcome_sales`, `outcome_traffic`, `outcome_awareness`, `outcome_engagement`, `outcome_leads`, `outcome_app_promotion`
+Omitting `--bid-strategy` on a budgeted campaign defaults to `LOWEST_COST_WITHOUT_CAP`.
+
+Valid objectives: `OUTCOME_SALES`, `OUTCOME_TRAFFIC`, `OUTCOME_AWARENESS`, `OUTCOME_ENGAGEMENT`, `OUTCOME_LEADS`, `OUTCOME_APP_PROMOTION`
 
 ## Step 3: Create the ad set
 
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
-  adset create CAMPAIGN_ID \
+  adset create \
+  --campaign-id CAMPAIGN_ID \
   --name "Your Ad Set Name" \
   --optimization-goal OFFSITE_CONVERSIONS \
   --billing-event IMPRESSIONS \
   --targeting-countries US \
   --pixel-id YOUR_PIXEL_ID \
-  --custom-event-type purchase
+  --custom-event-type PURCHASE \
+  --status PAUSED
 ```
 
-`optimization_goal` is UPPERCASE. `custom_event_type` is lowercase (`purchase`, `lead`, `start_trial`, etc.).
+Do not set an ad set budget here. The campaign already has one. For EU or EEA countries, also pass `--dsa-beneficiary` and `--dsa-payor`.
+
+`optimization_goal` and `custom_event_type` are uppercase (`PURCHASE`, `LEAD`, `START_TRIAL`).
 
 ## Step 4: Create the creative
 
@@ -59,33 +73,40 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   creative create \
   --name "Your Creative Name" \
   --page-id YOUR_PAGE_ID \
-  --image "/absolute/path/to/this/repo/clients/your-client/campaigns/my-slug/images/your-image.jpg" \
+  --image ./clients/your-client/campaigns/my-slug/images/your-image.jpg \
   --body "Your primary ad text here" \
   --title "Your headline here" \
   --link-url "https://yourwebsite.com/landing-page" \
-  --call-to-action learn_more
+  --url-tags "utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" \
+  --call-to-action LEARN_MORE \
+  --status PAUSED
 ```
 
-CTAs are lowercase: `learn_more`, `sign_up`, `shop_now`, `buy_now`, `contact_us`, `download`, etc.
+CTAs are uppercase: `LEARN_MORE`, `SIGN_UP`, `SHOP_NOW`, `BUY_NOW`, `CONTACT_US`, `DOWNLOAD`.
 
 ## Step 5: Create the ad
 
 ```bash
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
-  ad create ADSET_ID \
+  ad create \
+  --adset-id ADSET_ID \
   --name "Your Ad Name" \
-  --creative-id CREATIVE_ID
+  --creative-id CREATIVE_ID \
+  --conversion-domain yourdomain.com \
+  --status PAUSED
 ```
+
+`--conversion-domain` is the hostname only. It is required for `OUTCOME_SALES` and `OFFSITE_CONVERSIONS`.
 
 ## Step 6: Verify
 
 ```bash
 meta your-client -o json --no-input ads campaign list
-meta your-client -o json --no-input ads adset list --campaign-id CAMPAIGN_ID
-meta your-client -o json --no-input ads ad list --adset-id ADSET_ID
+meta your-client -o json --no-input ads adset list CAMPAIGN_ID
+meta your-client -o json --no-input ads ad list ADSET_ID
 ```
 
-All objects should show `PAUSED` status. `meta` refuses `--status ACTIVE`. After the review checklist, activate with `scripts/activate-campaign.sh --confirm <client> <slug>`, or in Ads Manager.
+All objects should show `PAUSED` status. Start the campaign yourself in Ads Manager. This toolkit cannot set a campaign to ACTIVE.
 
 ## Troubleshooting
 

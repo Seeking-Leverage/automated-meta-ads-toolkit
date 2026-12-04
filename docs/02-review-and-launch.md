@@ -48,7 +48,7 @@ meta your-client -o json --no-input ads --ad-account-id act_XXX adset update ADS
 meta your-client -o json --no-input ads --ad-account-id act_XXX creative create \
   --name "Feed_V2" --page-id PAGE_ID --image /absolute/path/to/image.jpg \
   --body "New copy" --title "New headline" \
-  --link-url "https://yourdomain.com/page" --call-to-action learn_more
+  --link-url "https://yourdomain.com/page" --call-to-action LEARN_MORE
 
 meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID \
   --creative-id NEW_CREATIVE_ID
@@ -69,7 +69,7 @@ meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID 
 
 ## Step 3: Verify tracking parameters
 
-The launch skill appends UTM params to every `link_url`:
+The launch skill passes UTM params as `--url-tags` on each creative:
 
 ```
 utm_source=facebook
@@ -99,19 +99,13 @@ Verify:
 
 ---
 
-## Step 5: Activate (explicit decision required)
+## Step 5: Start it in Ads Manager (you, not an agent)
 
-Activation is a **human decision** — not automated by the launch skill.
+Starting is a **human decision in Ads Manager**. This toolkit cannot do it. `bin/meta` refuses `--status ACTIVE`, and there is no set-live script.
 
-`meta` refuses `--status ACTIVE`. Activation goes through one script, which sets campaign, ad set, and ads to ACTIVE and appends `ops.log`. Show the user the ids and wait for explicit approval, then:
+Open the paused campaign in Ads Manager, review the ad, and turn it on there. An agent may tell you it is ready. The agent must not start it.
 
-```bash
-./scripts/activate-campaign.sh --confirm your-client your-slug
-```
-
-`--dry-run` prints the updates and does not call Meta. Ads Manager remains a valid way to turn the same paused objects on.
-
-**Common activation failures:**
+**Common failures after you start it:**
 
 | Error | Fix |
 | --- | --- |
@@ -154,11 +148,15 @@ Expect non-zero impressions and spend within a few hours.
 
 ## Emergency pause
 
+Pause it yourself. An agent can recommend a pause and must not run it.
+
+From your own terminal, type the campaign name when asked:
+
 ```bash
 ./scripts/pause-campaign.sh your-client your-slug
 ```
 
-A failed ad update does not skip the campaign pause. Results are appended to `ops.log`.
+Or pause the campaign in Ads Manager. That stops delivery for everything under it. A script that is not running in your terminal is refused.
 
 ---
 

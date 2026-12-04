@@ -28,7 +28,7 @@ ad_account_id: act_XXXXXXXXXXXXXXXXX
 # Required: campaign-level settings
 campaign:
   name: "20260702_Meta_Web_Prospecting_US_Purchase_Broad_Test"
-  objective: outcome_sales   # lowercase snake_case — see enum below
+  objective: OUTCOME_SALES   # uppercase — see enum below
   daily_budget_cents: 5000   # 5000 = $50.00. Mutually exclusive with lifetime_budget_cents.
                              # Must be at or under META_MAX_DAILY_BUDGET_CENTS in the client .env.
                              # lifetime_budget_cents must be at or under META_MAX_LIFETIME_BUDGET_CENTS.
@@ -41,8 +41,9 @@ adset:
   billing_event: IMPRESSIONS
   countries: [US]                          # ISO 2-letter codes
   pixel_id: "123456789012345"              # required for OFFSITE_CONVERSIONS
-  custom_event_type: purchase              # lowercase snake_case — required for OFFSITE_CONVERSIONS
-  # special_ad_categories: [NONE]          # omit for NONE. Other values cannot be launched here yet.
+  custom_event_type: PURCHASE              # uppercase — see enum below
+  # dsa_beneficiary: "Example Inc."        # required when countries include EU/EEA
+  # dsa_payor: "Example Inc."
 
 # Required: one or more creatives. Exactly one of image: or video: per creative.
 creatives:
@@ -54,41 +55,42 @@ creatives:
     title: "Your headline"
     description: "Optional link description"  # omit to hide
     link_url: "https://yourdomain.com/landing-page"
-    cta: learn_more                        # lowercase snake_case — see enum below
+    cta: LEARN_MORE                        # uppercase — see enum below
 
 # Required: one or more ads — each references a creative by name
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"                # must match a creatives[].name exactly
+    conversion_domain: yourdomain.com      # hostname only; required for OUTCOME_SALES and OFFSITE_CONVERSIONS
 ```
 
 ---
 
 ## Enum reference
 
-### `campaign.objective` — lowercase snake_case
+### `campaign.objective` — uppercase
 
-`outcome_app_promotion` | `outcome_awareness` | `outcome_engagement` | `outcome_leads` | `outcome_sales` | `outcome_traffic`
+`OUTCOME_APP_PROMOTION` | `OUTCOME_AWARENESS` | `OUTCOME_ENGAGEMENT` | `OUTCOME_LEADS` | `OUTCOME_SALES` | `OUTCOME_TRAFFIC`
 
 ### `adset.optimization_goal` — UPPERCASE
 
 `OFFSITE_CONVERSIONS` | `LANDING_PAGE_VIEWS` | `LINK_CLICKS` | `REACH` | `IMPRESSIONS` | `THRUPLAY` | and others per Meta API
 
-### `adset.custom_event_type` — lowercase snake_case
+### `adset.custom_event_type` — uppercase
 
-`add_payment_info` | `add_to_cart` | `add_to_wishlist` | `complete_registration` | `contact` | `content_view` | `customize_product` | `donate` | `find_location` | `initiated_checkout` | `lead` | `other` | `purchase` | `schedule` | `search` | `start_trial` | `submit_application` | `subscribe`
+`ADD_PAYMENT_INFO` | `ADD_TO_CART` | `ADD_TO_WISHLIST` | `COMPLETE_REGISTRATION` | `CONTACT` | `CONTENT_VIEW` | `CUSTOMIZE_PRODUCT` | `DONATE` | `FIND_LOCATION` | `INITIATED_CHECKOUT` | `LEAD` | `OTHER` | `PURCHASE` | `SCHEDULE` | `SEARCH` | `START_TRIAL` | `SUBMIT_APPLICATION` | `SUBSCRIBE`
 
-### `creatives[].cta` — lowercase snake_case
+### `creatives[].cta` — uppercase
 
-`apply_now` | `book_travel` | `buy_now` | `contact_us` | `download` | `get_offer` | `get_quote` | `learn_more` | `no_button` | `open_link` | `shop_now` | `sign_up` | `subscribe` | `watch_more`
+`APPLY_NOW` | `BOOK_TRAVEL` | `BUY_NOW` | `CONTACT_US` | `DOWNLOAD` | `GET_OFFER` | `GET_QUOTE` | `LEARN_MORE` | `NO_BUTTON` | `OPEN_LINK` | `SHOP_NOW` | `SIGN_UP` | `SUBSCRIBE` | `WATCH_MORE`
 
-> **Casing matters.** `objective`, `custom_event_type`, and `cta` are lowercase. `optimization_goal` is uppercase. Getting this wrong causes silent CLI failures.
+> **Casing matters.** `objective`, `custom_event_type`, `cta`, and `optimization_goal` are uppercase Click choices. Any other casing is rejected before the API call.
 
 ---
 
-## Tracking params (auto-appended)
+## Tracking params (`--url-tags`)
 
-The launch skill appends standard UTM params to every `link_url`. Do not put them in YAML — the skill adds them uniformly.
+The launch skill passes standard UTM params on creative create as `--url-tags`. Do not put them in `link_url`.
 
 ```
 utm_source=facebook
@@ -110,17 +112,18 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 
 ## Validation rules
 
-`scripts/validate-campaign.sh <client> <slug>` verifies all of these **before any write**. On failure: stop, list all errors, run zero writes. Image dimensions are read from PNG, JPEG, and GIF bytes.
+`bin/check <client> <slug>` verifies all of these **before any write**. On failure: one plain line per problem, zero writes. The launch skill runs that check and stops if it fails.
 
 1. **Required fields** — `ad_account_id`, `campaign.name`, `campaign.objective`, budget (`daily_budget_cents` XOR `lifetime_budget_cents`), `adset.name`, `adset.optimization_goal`, `adset.countries`, `creatives[]`, `ads[]`
-2. **Conversion coupling** — if `optimization_goal: OFFSITE_CONVERSIONS`, both `pixel_id` and `custom_event_type` are required. `custom_event_type` on any other goal is an error
+2. **Conversion coupling** — if `optimization_goal: OFFSITE_CONVERSIONS` or `objective: OUTCOME_SALES`, `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only, no scheme or path) are required
 3. **Creative asset** — exactly one of `image:` or `video:` per creative; file must exist on disk
-4. **Image dimensions** — ≥1080×1080 (PNG, JPEG, or GIF; checked by the validator)
+4. **Image dimensions** — at least 1080×1080, and aspect ratio between 4:5 and 1.91:1. Story (9:16) images are not supported in this version. File size at most 30MB.
 5. **Video dimensions** — ≥1080×1080 if `ffprobe` available (optional check)
 6. **Page ID** — every `creatives[].page_id` must be set
 7. **Creative refs** — every `ads[].creative_ref` must match a `creatives[].name`
-8. **CTA enum** — must be a valid lowercase value
+8. **Enums** — `objective`, `cta`, and `custom_event_type` must be the uppercase values above
 9. **Country codes** — ISO 2-letter, uppercase
+10. **EU/EEA delivery** — if `countries` includes any of AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IS, IT, LI, LT, LU, LV, MT, NL, NO, PL, PT, RO, SE, SI, SK, ES, both `dsa_beneficiary` and `dsa_payor` are required
 
 ---
 
@@ -151,19 +154,25 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 | --- | --- |
 | `ad_account_id` | `meta ads --ad-account-id act_XXX` |
 | `campaign.name` | `meta ads campaign create --name` |
-| `campaign.objective` | `--objective` (lowercase) |
-| `campaign.daily_budget_cents` | `--daily-budget` (blocked by `bin/meta` when above the client cap) |
-| `adset.optimization_goal` | `--optimization-goal` (UPPERCASE) |
-| `adset.custom_event_type` | `--custom-event-type` (lowercase) |
-| `creatives[].cta` | `--call-to-action` (lowercase) |
+| `campaign.objective` | `--objective` |
+| `campaign.daily_budget_cents` | `--daily-budget` (blocked by `bin/meta` when above the daily ceiling) |
+| `adset` parent | `--campaign-id` (not a positional argument) |
+| `adset.optimization_goal` | `--optimization-goal` |
+| `adset.custom_event_type` | `--custom-event-type` |
+| `adset.dsa_beneficiary` / `adset.dsa_payor` | `--dsa-beneficiary` / `--dsa-payor` |
+| `creatives[].cta` | `--call-to-action` |
 | `creatives[].image` | `--image` |
+| `creatives[].link_url` tracking | `--url-tags` (UTMs are not written into `link_url`) |
+| `ads[].conversion_domain` | `ad create --adset-id … --conversion-domain` |
 
 Correct invocation order:
 
 ```bash
 meta -o json --no-input ads --ad-account-id act_XXX campaign create \
-  --name "..." --objective outcome_sales --daily-budget 5000
+  --name "..." --objective OUTCOME_SALES --daily-budget 5000 --status PAUSED
 ```
+
+Pipe the JSON through `bin/meta-id` to print the new id.
 
 ---
 
@@ -171,8 +180,11 @@ meta -o json --no-input ads --ad-account-id act_XXX campaign create \
 
 1. **`-o json` is a top-level flag** — before the subcommand, not after
 2. **`--ad-account-id` is on the `ads` group** — not top-level
-3. **JSON responses are arrays** — parse `.[0].id`, not `.id`
+3. **JSON responses are arrays** — `bin/meta-id` prints the id. It exits non-zero when the id is missing.
 4. **Human-readable lines precede JSON** — strip non-JSON lines before piping to `jq`
 5. **New ads show `effective_status: IN_PROCESS`** — review queue; `status` is still `PAUSED`
-6. **No `--bid-strategy` flag** — use Graph API directly if needed (logged as `out_of_band_patch`)
-7. **No `--breakdown ad`** — loop per-ad with `--ad-id` instead
+6. **CBO bid strategy** — omitting `--bid-strategy` on a budgeted campaign defaults to `LOWEST_COST_WITHOUT_CAP`. Do not patch it through Graph.
+7. **No `--breakdown ad`** — `insights get` breakdowns are `age`, `gender`, `country`, `publisher_platform`, `device_platform`, `platform_position`, `impression_device`. Loop per ad with `--ad-id`.
+8. **No `maximum` date preset** — lifetime insights use `--since` with no `--until`
+9. **Creates take flags, updates take a positional ID** — `adset create --campaign-id`, `ad create --adset-id`; `campaign update CAMPAIGN_ID` still takes the ID as an argument
+10. **Out-of-band Graph calls use v26.0** — the version bundled with meta-ads 1.3.1 (`facebook-business` 26.0.4)

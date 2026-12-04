@@ -99,7 +99,7 @@ Fires once at the end.
 
 ## `ops.log` events
 
-`scripts/pause-campaign.sh` and `scripts/activate-campaign.sh` append one object per object they touch:
+There is no script that sets a campaign to ACTIVE. Start it in Ads Manager. `scripts/pause-campaign.sh` runs only in a person's terminal. If a tool appends an operations event, use this shape:
 
 | Field | Required | Description |
 | --- | --- | --- |
@@ -109,8 +109,6 @@ Fires once at the end.
 | `name` | yes | Name from `state.json` |
 | `result` | yes | `ok` or `fail` |
 | `error` | no | CLI output when `result` is `fail` |
-
-Pause keeps going after a failed ad so the campaign pause is still attempted. Activate stops at the first failure.
 
 ## Writing events
 

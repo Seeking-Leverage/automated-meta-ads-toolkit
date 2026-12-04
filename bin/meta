@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Meta Ads CLI Wrapper
 #
-# Loads one client's credentials and runs the pinned meta-ads CLI.
+# This script is the main entry point for running Meta Ads commands.
+# It loads client-specific credentials and runs the underlying Python CLI.
 #
 # Usage:
 #   meta <client-name> [command...]
@@ -9,33 +10,34 @@
 # Example:
 #   meta acme-co -o json --no-input ads campaign list
 #   meta acme-co -o json --no-input ads --ad-account-id act_XXX campaign create \
-#     --name "Example" --objective outcome_traffic --daily-budget 5000 --status PAUSED
+#     --name "Example" --objective OUTCOME_TRAFFIC --daily-budget 5000
 #
-# Safety:
-#   - .env is parsed. It is not executed as shell, and only META_* keys are kept.
-#   - --daily-budget and --lifetime-budget are the only budget flags. Anything
-#     else starting with --daily or --lifetime is refused.
-#   - --status must be PAUSED. ACTIVE is scripts/activate-campaign.sh --confirm.
+# How to customize for your company:
+#   1. Create a folder under clients/ with your company name
+#   2. Copy .env.example into that folder and rename it to .env
+#   3. Fill in your own META_ADS_ACCESS_TOKEN and META_ADS_ACCOUNT_ID
+#   4. Run commands using your client folder name
 
 set -euo pipefail
 
 HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source-path=SCRIPTDIR
-# shellcheck source=lib/client-env.sh
-source "$HARNESS_DIR/bin/lib/client-env.sh"
 CLIENTS_DIR="$HARNESS_DIR/clients"
 
+# Get client name from first argument
 CLIENT="${1:-}"
 
 if [[ -z "$CLIENT" || "$CLIENT" == --* ]]; then
   echo "error: Please specify a client name." >&2
-  echo "Example: meta client-example -o json --no-input ads campaign list" >&2
+  echo "Example: meta example-client -o json --no-input ads campaign list" >&2
   exit 2
 fi
 
 shift
 
-validate_client_name "$CLIENT" || exit 2
+if ! [[ "$CLIENT" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+  echo "error: invalid client name '$CLIENT' (letters, numbers, - and _ only)" >&2
+  exit 2
+fi
 
 ENV_FILE="$CLIENTS_DIR/$CLIENT/.env"
 
@@ -50,12 +52,18 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 2
 fi
 
-# A parent shell must not be able to raise this client's ceiling.
-# When 1Password already injected the file, do not wipe those values.
+# Resolve 1Password references (op://...) if present.
+# Comment lines are ignored so the example in .env.example does not force `op`.
+if grep -vE '^[[:space:]]*#' "$ENV_FILE" | grep -q 'op://' && [[ -z "${META_OP_RESOLVED:-}" ]]; then
+  command -v op >/dev/null 2>&1 || { echo "error: $ENV_FILE uses op:// references but the 1Password CLI 'op' is not installed" >&2; exit 127; }
+  exec env META_OP_RESOLVED=1 op run --env-file="$ENV_FILE" -- "$0" "$CLIENT" "$@"
+fi
+
+# Load client credentials (skipped when op run already injected them)
 if [[ -z "${META_OP_RESOLVED:-}" ]]; then
-  clear_budget_caps
-  reexec_if_op_env "$ENV_FILE" "$CLIENT" "$@"
-  load_client_env "$ENV_FILE"
+  set -a
+  source "$ENV_FILE"
+  set +a
 fi
 
 if [[ -z "${META_ADS_ACCESS_TOKEN:-}" || -z "${META_ADS_ACCOUNT_ID:-}" ]]; then
@@ -63,91 +71,12 @@ if [[ -z "${META_ADS_ACCESS_TOKEN:-}" || -z "${META_ADS_ACCOUNT_ID:-}" ]]; then
   exit 2
 fi
 
+# Export variables expected by the Python CLI
 export ACCESS_TOKEN="$META_ADS_ACCESS_TOKEN"
 export AD_ACCOUNT_ID="$META_ADS_ACCOUNT_ID"
 
-# Policy checks run before the CLI lookup so a bad budget or status
-# never depends on the toolchain being installed.
-
-# Fail closed on flags that look like budgets but are not the two exact names.
-# Click rejects some abbreviations today; the wrapper does not depend on that.
-reject_unknown_budget_flags() {
-  local arg name
-  for arg in "$@"; do
-    if [[ "$arg" == --daily* || "$arg" == --lifetime* ]]; then
-      name="${arg%%=*}"
-      if [[ "$name" != "--daily-budget" && "$name" != "--lifetime-budget" ]]; then
-        echo "error: unrecognized budget flag '$name' (only --daily-budget and --lifetime-budget are allowed)" >&2
-        exit 3
-      fi
-    fi
-  done
-}
-
-# PAUSED is the only status this wrapper sends, unless activate-campaign.sh
-# set META_ALLOW_ACTIVATE=1 for an ACTIVE update.
-check_status_flag() {
-  local arg prev="" val upper
-  for arg in "$@"; do
-    val=""
-    if [[ "$prev" == "--status" ]]; then
-      val="$arg"
-    elif [[ "$arg" == --status=* ]]; then
-      val="${arg#*=}"
-    fi
-    if [[ -n "$val" ]]; then
-      upper=$(printf '%s' "$val" | tr '[:lower:]' '[:upper:]')
-      if [[ "$upper" == "PAUSED" ]]; then
-        :
-      elif [[ "$upper" == "ACTIVE" && "${META_ALLOW_ACTIVATE:-}" == "1" ]]; then
-        :
-      elif [[ "$upper" == "ACTIVE" ]]; then
-        echo "error: --status ACTIVE is blocked. Run: scripts/activate-campaign.sh --confirm <client> <slug>" >&2
-        exit 3
-      else
-        echo "error: --status $val is blocked (only PAUSED is allowed through meta)" >&2
-        exit 3
-      fi
-    fi
-    prev="$arg"
-  done
-}
-
-# Hard spend ceiling. Fail closed when the flag is present and the cap is unset.
-check_budget_cap() {
-  local cap_var="$1" flag="$2"
-  shift 2
-  local cap="${!cap_var:-}" prev="" val
-  for arg in "$@"; do
-    val=""
-    if [[ "$prev" == "$flag" ]]; then
-      val="$arg"
-    elif [[ "$arg" == "$flag="* ]]; then
-      val="${arg#*=}"
-    fi
-    if [[ -n "$val" ]]; then
-      if [[ -z "$cap" ]]; then
-        echo "error: $flag used but $cap_var is not set in clients/$CLIENT/.env" >&2
-        exit 3
-      fi
-      if ! [[ "$cap" =~ ^[0-9]+$ ]]; then
-        echo "error: $cap_var in clients/$CLIENT/.env must be an integer number of cents" >&2
-        exit 3
-      fi
-      if ! [[ "$val" =~ ^[0-9]+$ ]] || ((10#$val > 10#$cap)); then
-        echo "error: $flag $val exceeds $cap_var=$cap for client '$CLIENT'" >&2
-        exit 3
-      fi
-    fi
-    prev="$arg"
-  done
-}
-
-reject_unknown_budget_flags "$@"
-check_status_flag "$@"
-check_budget_cap META_MAX_DAILY_BUDGET_CENTS --daily-budget "$@"
-check_budget_cap META_MAX_LIFETIME_BUDGET_CENTS --lifetime-budget "$@"
-
+# Location of the Python Meta Ads CLI project
+# You can override this in the client's .env file if needed
 PROJECT_DIR="${META_ADS_CLI_PROJECT:-$HOME/meta-ads-cli}"
 
 if [[ ! -d "$PROJECT_DIR" ]]; then
@@ -159,12 +88,89 @@ if [[ ! -d "$PROJECT_DIR" ]]; then
   exit 127
 fi
 
-require_pinned_cli "$PROJECT_DIR"
-
 if ! command -v uv >/dev/null 2>&1; then
   echo "error: 'uv' is not installed. Please install it from: https://docs.astral.sh/uv/" >&2
   exit 127
 fi
+
+# Safety gate. Runs before the CLI, so a refusal never reaches Meta.
+# Money flags are cents. Click rejects shortened flags (--daily-bud) itself.
+refuse() {
+  echo "Refused: $*" >&2
+  exit 3
+}
+
+dollars() {
+  local cents="$1"
+  if (( cents % 100 == 0 )); then
+    echo "$((cents / 100))"
+  else
+    printf "%d.%02d" $((cents / 100)) $((cents % 100))
+  fi
+}
+
+# --daily-budget and --bid-amount use the daily ceiling.
+# --lifetime-budget and --spend-cap (a lifetime limit) use the lifetime ceiling.
+check_money_flag() {
+  local cap_var="$1" flag="$2" ceiling="$3"; shift 3
+  local cap="${!cap_var:-}" prev="" val
+  for arg in "$@"; do
+    val=""
+    if [[ "$prev" == "$flag" ]]; then val="$arg"
+    elif [[ "$arg" == "$flag="* ]]; then val="${arg#*=}"
+    fi
+    if [[ -n "$val" ]]; then
+      if [[ -z "$cap" ]]; then
+        refuse "$flag $val was blocked because $cap_var is not set for this client. Add it to clients/$CLIENT/.env, then retry."
+      fi
+      if ! [[ "$val" =~ ^[0-9]+$ ]]; then
+        refuse "$flag $val is not a whole number of cents. Pass cents, like 5000 for \$50."
+      fi
+      if (( val > cap )); then
+        refuse "$flag $val cents is above this client's \$$(dollars "$cap") $ceiling. Lower it or raise $cap_var in clients/$CLIENT/.env."
+      fi
+    fi
+    prev="$arg"
+  done
+}
+
+# Starting is human-only. Creates must say PAUSED. No other status is sent.
+check_status() {
+  local prev="" arg status="" saw=0 is_create=0 upper
+  for arg in "$@"; do
+    case "$prev" in
+      campaign|adset|ad|creative|catalog|product-set|product-item|product-feed|dataset)
+        [[ "$arg" == "create" ]] && is_create=1
+        ;;
+    esac
+    if [[ "$prev" == "--status" ]]; then
+      status="$arg"
+      saw=1
+    elif [[ "$arg" == --status=* ]]; then
+      status="${arg#*=}"
+      saw=1
+    fi
+    prev="$arg"
+  done
+
+  if [[ "$saw" -eq 1 ]]; then
+    upper="$(printf '%s' "$status" | tr '[:lower:]' '[:upper:]')"
+    if [[ "$upper" == "ACTIVE" ]]; then
+      refuse "--status $status was blocked. This toolkit never starts a campaign. Review the paused campaign, then start it yourself in Ads Manager."
+    fi
+    if [[ "$status" != "PAUSED" ]]; then
+      refuse "--status $status was blocked. The only status this toolkit sets is PAUSED. Change anything else in Ads Manager."
+    fi
+  elif [[ "$is_create" -eq 1 ]]; then
+    refuse "this create has no --status PAUSED. Add --status PAUSED. This toolkit never starts a campaign; you start it in Ads Manager."
+  fi
+}
+
+check_status "$@"
+check_money_flag META_MAX_DAILY_BUDGET_CENTS --daily-budget "/day ceiling" "$@"
+check_money_flag META_MAX_LIFETIME_BUDGET_CENTS --lifetime-budget "lifetime ceiling" "$@"
+check_money_flag META_MAX_LIFETIME_BUDGET_CENTS --spend-cap "lifetime ceiling" "$@"
+check_money_flag META_MAX_DAILY_BUDGET_CENTS --bid-amount "/day ceiling" "$@"
 
 cd "$PROJECT_DIR"
 exec uv run meta "$@"

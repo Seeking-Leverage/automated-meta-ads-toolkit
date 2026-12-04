@@ -55,7 +55,7 @@ ad_account_id: <FROM_CLIENT_ENV_OR_act_XXXXXXXXX>
 
 campaign:
   name: "<YYYYMMDD>_<CLIENT>_<purpose>_<geo>_<month><year>"
-  objective: outcome_traffic
+  objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000   # 5000 = $50/day — adjust for real launches
 
 adset:
@@ -63,7 +63,8 @@ adset:
   optimization_goal: LANDING_PAGE_VIEWS
   billing_event: IMPRESSIONS
   countries: [US]
-  # pixel_id and custom_event_type are required only for OFFSITE_CONVERSIONS
+  # OFFSITE_CONVERSIONS also needs pixel_id, custom_event_type (e.g. PURCHASE),
+  # and conversion_domain on each ad. EU/EEA countries need dsa_beneficiary and dsa_payor.
 
 creatives:
   - name: "Feed_V1"
@@ -73,13 +74,13 @@ creatives:
       <PRIMARY TEXT — hook + value prop + CTA, ~125 chars>
     title: "<HEADLINE — ~40 chars>"
     link_url: https://yourdomain.com/landing-page
-    cta: learn_more
+    cta: LEARN_MORE
 
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"
 
-# UTM tracking params are auto-appended by launch-meta-campaign — do not add them here.
+# UTM params are passed as --url-tags by launch-meta-campaign — do not add them here.
 ```
 
 ## Naming convention
@@ -90,9 +91,10 @@ The template uses `YYYYMMDD_Client_Purpose_Geo_MonthYear` as an **example** conv
 
 Tell the user, in order:
 
-1. Drop a 1080×1080+ image at `clients/<client>/campaigns/<slug>/images/feed-v1.jpg`
+1. Drop a 1080×1080+ image at `clients/<client>/campaigns/<slug>/images/feed-v1.jpg` (between 4:5 and 1.91:1; not 9:16)
 2. Edit `campaign.yaml`: replace placeholders, adjust budget, verify IDs
-3. Run `/launch-meta-campaign <client> <slug>`
+3. Run `./bin/check <client> <slug>` and fix every line it prints
+4. Run `/launch-meta-campaign <client> <slug>`
 
 Do **not** run the launch skill from here — scaffold and launch are separate steps.
 
