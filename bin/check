@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+"""Check a campaign spec before the first write. Creates nothing in Meta.
+
+Usage: bin/check <client> <campaign-slug>
+
+Prints one plain line per problem. When every local rule passes, asks the
+CLI to validate the campaign with --execution-options validate_only.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+OBJECTIVES = {
+    "OUTCOME_APP_PROMOTION",
+    "OUTCOME_AWARENESS",
+    "OUTCOME_ENGAGEMENT",
+    "OUTCOME_LEADS",
+    "OUTCOME_SALES",
+    "OUTCOME_TRAFFIC",
+}
+
+OPTIMIZATION_GOALS = {
+    "APP_INSTALLS",
+    "CONVERSATIONS",
+    "EVENT_RESPONSES",
+    "IMPRESSIONS",
+    "LANDING_PAGE_VIEWS",
+    "LEAD_GENERATION",
+    "LINK_CLICKS",
+    "OFFSITE_CONVERSIONS",
+    "PAGE_LIKES",
+    "POST_ENGAGEMENT",
+    "REACH",
+    "THRUPLAY",
+    "VALUE",
+}
+
+BILLING_EVENTS = {
+    "APP_INSTALLS",
+    "CLICKS",
+    "IMPRESSIONS",
+    "LINK_CLICKS",
+    "PAGE_LIKES",
+    "POST_ENGAGEMENT",
+    "THRUPLAY",
+}
+
+CONVERSION_EVENTS = {
+    "ADD_PAYMENT_INFO",
+    "ADD_TO_CART",
+    "ADD_TO_WISHLIST",
+    "COMPLETE_REGISTRATION",
+    "CONTACT",
+    "CONTENT_VIEW",
+    "CUSTOMIZE_PRODUCT",
+    "DONATE",
+    "FIND_LOCATION",
+    "INITIATED_CHECKOUT",
+    "LEAD",
+    "OTHER",
+    "PURCHASE",
+    "SCHEDULE",
+    "SEARCH",
+    "START_TRIAL",
+    "SUBMIT_APPLICATION",
+    "SUBSCRIBE",
+}
+
+CALLS_TO_ACTION = {
+    "APPLY_NOW",
+    "BOOK_TRAVEL",
+    "BUY_NOW",
+    "CONTACT_US",
+    "DOWNLOAD",
+    "GET_OFFER",
+    "GET_QUOTE",
+    "LEARN_MORE",
+    "NO_BUTTON",
+    "OPEN_LINK",
+    "SHOP_NOW",
+    "SIGN_UP",
+    "SUBSCRIBE",
+    "WATCH_MORE",
+}
+
+# EU member states plus EEA (IS, LI, NO). Matches docs/04-campaign-spec-schema.md.
+EU_EEA = {
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR",
+    "HU", "IE", "IS", "IT", "LI", "LT", "LU", "LV", "MT", "NL", "NO", "PL",
+    "PT", "RO", "SE", "SI", "SK", "ES",
+}
+
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".wmv"}
+MIN_PX = 1080
+MIN_ASPECT = 0.8  # 4:5
+MAX_ASPECT = 1.91
+MAX_IMAGE_BYTES = 30 * 1024 * 1024
+MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024
+
+SECTIONS = {"campaign", "adset", "creatives", "ads"}
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def parse_scalar(raw: str):
+    value = raw.strip()
+    if not value:
+        return ""
+    if value[0] in "\"'":
+        quote = value[0]
+        end = value.find(quote, 1)
+        if end != -1:
+            return value[1:end]
+    if " #" in value:
+        value = value.split(" #", 1)[0].rstrip()
+    if value.startswith("[") and value.endswith("]"):
+        inner = value[1:-1].strip()
+        if not inner:
+            return []
+        return [parse_scalar(part) for part in inner.split(",")]
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
+    return value
+
+
+def parse_spec(text: str) -> dict:
+    """Parse the campaign.yaml subset this repo writes."""
+    data: dict = {"creatives": [], "ads": []}
+    section = None
+    current = None
+    lines = text.splitlines()
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            index += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0 and not stripped.startswith("-"):
+            key, _, rest = stripped.partition(":")
+            key = key.strip()
+            rest = rest.strip()
+            if key in ("campaign", "adset"):
+                section = key
+                data[key] = {}
+                current = data[key]
+            elif key in ("creatives", "ads"):
+                section = key
+                current = None
+            else:
+                section = None
+                current = None
+                data[key] = parse_scalar(rest) if rest else ""
+            index += 1
+            continue
+        if section in ("creatives", "ads") and stripped.startswith("- "):
+            item: dict = {}
+            data[section].append(item)
+            current = item
+            rest = stripped[2:].strip()
+            if rest and ":" in rest:
+                key, _, value = rest.partition(":")
+                current[key.strip()] = _take_value(lines, index, indent, value.strip())
+                if value.strip() in {"|", ">", "|-", ">-", "|+", ">+"}:
+                    index = _skip_block(lines, index, indent)
+                    continue
+            index += 1
+            continue
+        if current is None or ":" not in stripped:
+            index += 1
+            continue
+        key, _, value = stripped.partition(":")
+        key = key.strip()
+        value = value.strip()
+        if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+            current[key] = ""
+            index = _skip_block(lines, index, indent)
+            continue
+        if value == "":
+            items, index = _read_block_list(lines, index, indent)
+            current[key] = items
+            continue
+        current[key] = parse_scalar(value)
+        index += 1
+    return data
+
+
+def _take_value(lines, index, indent, value):
+    if value in {"|", ">", "|-", ">-", "|+", ">+"} or value == "":
+        return ""
+    return parse_scalar(value)
+
+
+def _skip_block(lines, index, key_indent) -> int:
+    index += 1
+    while index < len(lines):
+        raw = lines[index]
+        if not raw.strip():
+            index += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent <= key_indent:
+            break
+        index += 1
+    return index
+
+
+def _read_block_list(lines, index, key_indent):
+    items = []
+    index += 1
+    while index < len(lines):
+        raw = lines[index]
+        if not raw.strip() or raw.strip().startswith("#"):
+            index += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        stripped = raw.strip()
+        if indent <= key_indent or not stripped.startswith("- "):
+            break
+        items.append(parse_scalar(stripped[2:].strip()))
+        index += 1
+    return items, index
+
+
+def load_env(path: Path) -> dict[str, str]:
+    env: dict[str, str] = {}
+    if not path.is_file():
+        return env
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, _, value = stripped.partition("=")
+        key = key.strip()
+        value = value.strip()
+        if value and value[0] not in "\"'" and " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        env[key] = value
+    return env
+
+
+def as_text(value) -> str:
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def dollars(cents: int) -> str:
+    if cents % 100 == 0:
+        return str(cents // 100)
+    return f"{cents // 100}.{cents % 100:02d}"
+
+
+def image_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        return width, height
+    if data[:6] in (b"GIF87a", b"GIF89a") and len(data) >= 10:
+        width, height = struct.unpack("<HH", data[6:10])
+        return width, height
+    if data[:2] == b"BM" and len(data) >= 26:
+        width, height = struct.unpack("<ii", data[18:26])
+        return abs(width), abs(height)
+    if data[:2] == b"\xff\xd8":
+        return _jpeg_size(data)
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return _webp_size(data)
+    raise ValueError("unsupported image")
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    index = 2
+    length = len(data)
+    while index < length - 8:
+        if data[index] != 0xFF:
+            index += 1
+            continue
+        while index < length and data[index] == 0xFF:
+            index += 1
+        if index >= length:
+            break
+        marker = data[index]
+        index += 1
+        if marker in (0xD8, 0xD9):
+            continue
+        if index + 2 > length:
+            break
+        seg = struct.unpack(">H", data[index : index + 2])[0]
+        if marker in (0xC0, 0xC1, 0xC2) and index + 7 <= length:
+            height, width = struct.unpack(">HH", data[index + 3 : index + 7])
+            return width, height
+        index += seg
+    raise ValueError("jpeg size not found")
+
+
+def _webp_size(data: bytes) -> tuple[int, int]:
+    if data[12:16] == b"VP8X" and len(data) >= 30:
+        width = 1 + int.from_bytes(data[24:27], "little")
+        height = 1 + int.from_bytes(data[27:30], "little")
+        return width, height
+    if data[12:16] == b"VP8 " and len(data) >= 30:
+        width, height = struct.unpack("<HH", data[26:30])
+        return width & 0x3FFF, height & 0x3FFF
+    if data[12:16] == b"VP8L" and len(data) >= 25:
+        bits = struct.unpack("<I", data[21:25])[0]
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    raise ValueError("webp size not found")
+
+
+def check_media(problems: list[str], label: str, path: Path, kind: str) -> None:
+    if not path.is_file():
+        problems.append(f"{label} is missing. Add the file under the campaign folder.")
+        return
+    size = path.stat().st_size
+    ext = path.suffix.lower()
+    if kind == "image":
+        if ext not in IMAGE_EXT:
+            problems.append(f"{label} is a {ext or 'file'} and Meta needs a jpg, png, gif, bmp, or webp.")
+            return
+        if size > MAX_IMAGE_BYTES:
+            problems.append(f"{label} is over 30MB. Export a smaller image and replace it.")
+            return
+        try:
+            width, height = image_size(path)
+        except (ValueError, OSError):
+            problems.append(f"{label} could not be measured. Use a jpg or png of at least 1080×1080.")
+            return
+        _check_dimensions(problems, label, width, height)
+        return
+    if ext not in VIDEO_EXT:
+        problems.append(f"{label} is a {ext or 'file'} and Meta needs an mp4, mov, avi, mkv, or wmv.")
+        return
+    if size > MAX_VIDEO_BYTES:
+        problems.append(f"{label} is over 4GB. Export a smaller video and replace it.")
+        return
+    ffprobe = _which("ffprobe")
+    if not ffprobe:
+        return
+    try:
+        out = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(path)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        width_s, height_s = (out.stdout.strip().splitlines() or [""])[0].split(",")[:2]
+        _check_dimensions(problems, label, int(width_s), int(height_s))
+    except (OSError, ValueError):
+        problems.append(f"{label} could not be measured. Use a video of at least 1080×1080, between 4:5 and 1.91:1.")
+
+
+def _check_dimensions(problems: list[str], label: str, width: int, height: int) -> None:
+    if height <= 0:
+        problems.append(f"{label} has no height. Export it again.")
+        return
+    aspect = width / height
+    too_small = width < MIN_PX or height < MIN_PX
+    bad_aspect = aspect < MIN_ASPECT - 1e-6 or aspect > MAX_ASPECT + 1e-3
+    if too_small or bad_aspect:
+        problems.append(
+            f"{label} is {width}×{height}. It must be at least 1080×1080 and between 4:5 and 1.91:1. Story (9:16) images are not supported yet."
+        )
+
+
+def _which(name: str) -> str | None:
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(folder) / name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def real_account(value: str) -> bool:
+    return bool(re.fullmatch(r"act_\d+", value))
+
+
+def page_is_set(value: str) -> bool:
+    return bool(value) and "<" not in value and "YOUR_" not in value and "X" not in value.upper()
+
+
+def hostname_ok(value: str) -> bool:
+    if not value or "://" in value or "/" in value or " " in value:
+        return False
+    return bool(re.fullmatch(r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}", value))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    if len(args) != 2 or args[0].startswith("-") or args[1].startswith("-"):
+        print("Usage: bin/check <client> <campaign>", file=sys.stderr)
+        return 2
+
+    client, slug = args
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", client):
+        print(f"Refused: '{client}' is not a client name. Use letters, numbers, - and _.", file=sys.stderr)
+        return 2
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        print(f"Refused: '{slug}' is not a campaign folder name. Use lowercase letters, numbers, and hyphens.", file=sys.stderr)
+        return 2
+
+    root = repo_root()
+    campaign_dir = root / "clients" / client / "campaigns" / slug
+    spec_path = campaign_dir / "campaign.yaml"
+    env_path = root / "clients" / client / ".env"
+    problems: list[str] = []
+
+    if not spec_path.is_file():
+        print(f"No campaign spec at clients/{client}/campaigns/{slug}/campaign.yaml. Scaffold one, then run the check again.")
+        return 1
+    if not env_path.is_file():
+        problems.append(f"No clients/{client}/.env file. Copy .env.example to .env and fill in the token, account, and ceilings.")
+
+    try:
+        spec = parse_spec(spec_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"Could not read the campaign spec: {exc}")
+        return 1
+
+    env = load_env(env_path)
+    campaign = spec.get("campaign") if isinstance(spec.get("campaign"), dict) else {}
+    adset = spec.get("adset") if isinstance(spec.get("adset"), dict) else {}
+    creatives = spec.get("creatives") if isinstance(spec.get("creatives"), list) else []
+    ads = spec.get("ads") if isinstance(spec.get("ads"), list) else []
+
+    objective = as_text(campaign.get("objective"))
+    if objective not in OBJECTIVES:
+        problems.append(
+            f"Objective '{objective or 'missing'}' is not a Meta Ads CLI 1.3.1 value. Use OUTCOME_TRAFFIC, OUTCOME_SALES, OUTCOME_AWARENESS, OUTCOME_ENGAGEMENT, OUTCOME_LEADS, or OUTCOME_APP_PROMOTION. Run ./bin/migrate-specs --write if this spec is still lowercase."
+        )
+
+    goal = as_text(adset.get("optimization_goal"))
+    if goal not in OPTIMIZATION_GOALS:
+        problems.append(
+            f"Optimization goal '{goal or 'missing'}' is not a Meta Ads CLI 1.3.1 value. Use a value like LANDING_PAGE_VIEWS or OFFSITE_CONVERSIONS."
+        )
+    billing = as_text(adset.get("billing_event"))
+    if billing not in BILLING_EVENTS:
+        problems.append(f"Billing event '{billing or 'missing'}' is not a Meta Ads CLI 1.3.1 value. IMPRESSIONS is the usual choice.")
+
+    event = as_text(adset.get("custom_event_type"))
+    if event and event not in CONVERSION_EVENTS:
+        problems.append(
+            f"Conversion event '{event}' is not a Meta Ads CLI 1.3.1 value. Use PURCHASE, LEAD, or another uppercase event. Run ./bin/migrate-specs --write if it is still lowercase."
+        )
+
+    daily = campaign.get("daily_budget_cents")
+    lifetime = campaign.get("lifetime_budget_cents")
+    has_daily = isinstance(daily, int)
+    has_life = isinstance(lifetime, int)
+    if has_daily and has_life:
+        problems.append("Set daily_budget_cents or lifetime_budget_cents, not both.")
+    elif not has_daily and not has_life:
+        problems.append("Set daily_budget_cents or lifetime_budget_cents. The number is cents, so 5000 means $50.")
+    else:
+        _check_budget(problems, client, env, daily if has_daily else None, lifetime if has_life else None)
+
+    countries = adset.get("countries")
+    if not isinstance(countries, list) or not countries:
+        problems.append("The ad set has no countries. Set countries to a list like [US].")
+        country_codes: list[str] = []
+    else:
+        country_codes = [as_text(c) for c in countries]
+        bad = [c for c in country_codes if not re.fullmatch(r"[A-Z]{2}", c)]
+        if bad:
+            problems.append(f"Country codes {', '.join(bad)} must be two uppercase letters, like US or DE.")
+    eu = [c for c in country_codes if c in EU_EEA]
+    if eu and (not as_text(adset.get("dsa_beneficiary")) or not as_text(adset.get("dsa_payor"))):
+        problems.append(
+            f"Countries include {', '.join(eu)}, which need a DSA beneficiary and payor. Set adset.dsa_beneficiary and adset.dsa_payor."
+        )
+
+    needs_domain = objective == "OUTCOME_SALES" or goal == "OFFSITE_CONVERSIONS"
+    if not creatives:
+        problems.append("The spec has no creatives. Add at least one creative with an image or video.")
+    names = set()
+    for creative in creatives:
+        if not isinstance(creative, dict):
+            problems.append("A creative entry is empty. Give it a name, a media file, and a call to action.")
+            continue
+        name = as_text(creative.get("name")) or "(unnamed)"
+        names.add(name)
+        image = as_text(creative.get("image"))
+        video = as_text(creative.get("video"))
+        if bool(image) == bool(video):
+            problems.append(f"Creative '{name}' needs exactly one of image or video.")
+        else:
+            rel = image or video
+            media = Path(rel) if Path(rel).is_absolute() else campaign_dir / rel
+            check_media(problems, f"{'Image' if image else 'Video'} {rel}", media, "image" if image else "video")
+        cta = as_text(creative.get("cta"))
+        if cta not in CALLS_TO_ACTION:
+            problems.append(
+                f"Call to action '{cta or 'missing'}' on creative '{name}' is not a Meta Ads CLI 1.3.1 value. Use LEARN_MORE, SHOP_NOW, or another uppercase button. Run ./bin/migrate-specs --write if it is still lowercase."
+            )
+        page = as_text(creative.get("page_id"))
+        if not page_is_set(page):
+            fallback = as_text(env.get("META_PAGE_ID"))
+            if not page_is_set(fallback):
+                problems.append(
+                    f"Creative '{name}' has no page id. Set page_id on the creative, or set META_PAGE_ID in clients/{client}/.env."
+                )
+
+    if not ads:
+        problems.append("The spec has no ads. Add at least one ad whose creative_ref matches a creative name.")
+    for ad in ads:
+        if not isinstance(ad, dict):
+            problems.append("An ad entry is empty. Give it a name and a creative_ref.")
+            continue
+        ad_name = as_text(ad.get("name")) or "(unnamed)"
+        ref = as_text(ad.get("creative_ref"))
+        if ref not in names:
+            problems.append(f"Ad '{ad_name}' points at creative '{ref or 'missing'}', and no creative has that name.")
+        if needs_domain:
+            domain = as_text(ad.get("conversion_domain"))
+            if not hostname_ok(domain):
+                problems.append(
+                    f"Ad '{ad_name}' has no conversion domain. Sales and offsite-conversion ads need conversion_domain set to a hostname like example.com."
+                )
+
+    if problems:
+        for line in problems:
+            print(line)
+        return 1
+
+    # Local rules passed. validate_only is supported on campaign create only.
+    state_path = campaign_dir / "state.json"
+    if _state_has_campaign(state_path):
+        print("Check passed. This campaign already has an id in state.json, so nothing was sent to Meta. Finish the remaining paused steps, then start it in Ads Manager.")
+        return 0
+
+    account = as_text(spec.get("ad_account_id"))
+    if not real_account(account):
+        account = as_text(env.get("META_ADS_ACCOUNT_ID"))
+    if not real_account(account):
+        print(f"Ad account id is still a placeholder. Set ad_account_id in the spec or META_ADS_ACCOUNT_ID in clients/{client}/.env.")
+        return 1
+
+    name = as_text(campaign.get("name")) or slug
+    cmd = [
+        str(root / "bin" / "meta"),
+        client,
+        "-o", "json",
+        "--no-input",
+        "ads",
+        "--ad-account-id", account,
+        "campaign", "create",
+        "--name", name,
+        "--objective", objective,
+        "--status", "PAUSED",
+        "--execution-options", "validate_only",
+    ]
+    if has_daily:
+        cmd.extend(["--daily-budget", str(daily)])
+    else:
+        cmd.extend(["--lifetime-budget", str(lifetime)])
+
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        detail = " ".join((result.stderr or result.stdout or "the CLI returned an error").split())
+        print(f"Meta's validate-only check failed: {detail} Nothing was created.")
+        return 1
+
+    print("Check passed. Nothing was created. Launch the campaign paused, then start it yourself in Ads Manager.")
+    return 0
+
+
+def _check_budget(problems, client, env, daily, lifetime) -> None:
+    if daily is not None:
+        cap = env.get("META_MAX_DAILY_BUDGET_CENTS", "")
+        if not re.fullmatch(r"\d+", cap):
+            problems.append(
+                f"Daily budget is set, but META_MAX_DAILY_BUDGET_CENTS is missing from clients/{client}/.env. Add a ceiling, then run the check again."
+            )
+        elif daily > int(cap):
+            problems.append(
+                f"Daily budget {daily} cents is above this client's ${dollars(int(cap))}/day ceiling. Lower daily_budget_cents or raise META_MAX_DAILY_BUDGET_CENTS in clients/{client}/.env."
+            )
+    if lifetime is not None:
+        cap = env.get("META_MAX_LIFETIME_BUDGET_CENTS", "")
+        if not re.fullmatch(r"\d+", cap):
+            problems.append(
+                f"Lifetime budget is set, but META_MAX_LIFETIME_BUDGET_CENTS is missing from clients/{client}/.env. Add a ceiling, then run the check again."
+            )
+        elif lifetime > int(cap):
+            problems.append(
+                f"Lifetime budget {lifetime} cents is above this client's ${dollars(int(cap))} lifetime ceiling. Lower lifetime_budget_cents or raise META_MAX_LIFETIME_BUDGET_CENTS in clients/{client}/.env."
+            )
+
+
+def _state_has_campaign(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        import json
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    campaign = data.get("campaign") if isinstance(data, dict) else None
+    if not isinstance(campaign, dict):
+        return False
+    return bool(as_text(campaign.get("id")))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

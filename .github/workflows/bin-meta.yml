@@ -18,5 +18,15 @@ jobs:
           mkdir -p ~/meta-ads-cli && cd ~/meta-ads-cli
           uv init --python 3.12 --no-readme --no-pin-python --bare
           uv add "meta-ads==1.3.1"
-      - name: Test bin/meta spend cap
+      - name: Test bin/meta ceiling and status
         run: bash tests/bin-meta.sh
+      - name: Test spec converter
+        run: bash tests/migrate-specs.sh
+      - name: Test preflight
+        run: bash tests/check.sh
+      - name: Test id helper
+        run: bash tests/meta-id.sh
+      - name: Test paused launch chain
+        run: bash tests/launch-chain.sh
+      - name: Test human-only pause
+        run: bash tests/pause-campaign.sh

@@ -129,7 +129,7 @@ Each client (business or ad account) gets its own folder.
 cd automated-meta-ads-toolkit
 
 # Copy the example client
-cp -r clients/client-example clients/acme-co
+cp -r clients/example-client clients/acme-co
 
 # Create the real config file (never commit this)
 cp clients/acme-co/.env.example clients/acme-co/.env
@@ -149,7 +149,7 @@ META_MAX_LIFETIME_BUDGET_CENTS=300000
 # META_ADS_CLI_PROJECT=/custom/path/to/meta-ads-cli   # only if not using ~/meta-ads-cli
 ```
 
-`meta` will not create or update a campaign or ad set whose budget is above those two numbers. Lower them for a smoke test. If you delete the lines, any command that sets a budget is refused. The check runs only through `meta` / `./bin/meta`, not through `uv run meta`.
+`meta` refuses `--daily-budget` and `--bid-amount` above the daily ceiling, and `--lifetime-budget` and `--spend-cap` above the lifetime ceiling. If you delete a ceiling line, any command that uses that flag is refused. Listing campaigns still works. The check runs only through `meta` / `./bin/meta`, not through `uv run meta`. See [SAFETY.md](../SAFETY.md).
 
 To keep the token out of the file, set `META_ADS_ACCESS_TOKEN=op://Vault/item/field` and install the 1Password CLI (`op`).
 
@@ -190,15 +190,17 @@ There is no `meta campaign launch` command. Campaigns are launched via an **agen
 An unlaunched example is already in the repo:
 
 ```
-clients/client-example/campaigns/example-traffic-jul26/
+clients/example-client/campaigns/example-traffic-jul26/
 ├── campaign.yaml    ← edit IDs, copy, budget
 ├── images/          ← add feed-v1.jpg (1080×1080+)
 └── README.md        ← customization guide
 ```
 
-Copy `client-example` to your real client, edit the YAML, add a creative, then launch.
+Copy `example-client` to your real client, edit the YAML, add a creative, then launch.
 
-### Option A: With Claude Code (recommended)
+Before a launch, run `./bin/check <client> <slug>`. It creates nothing. A passing check is the gate. Then:
+
+### Option A: With an agent (recommended)
 
 1. Open this repo in Claude Code
 2. Scaffold a new folder, or customize the example:
@@ -211,7 +213,7 @@ Copy `client-example` to your real client, edit the YAML, add a creative, then l
    ```
    /launch-meta-campaign acme-co summer-sale-jul26
    ```
-6. Follow [02-review-and-launch.md](02-review-and-launch.md) before activating
+6. Follow [02-review-and-launch.md](02-review-and-launch.md), then start the campaign yourself in Ads Manager
 
 ### Option B: Manual CLI
 
@@ -226,7 +228,7 @@ See [new-campaign-playbook.md](new-campaign-playbook.md) for the full workflow.
 ## Step 8: Add more clients
 
 ```bash
-cp -r clients/client-example clients/another-client
+cp -r clients/example-client clients/another-client
 cp clients/another-client/.env.example clients/another-client/.env
 # Edit .env with that client's credentials
 meta another-client auth status

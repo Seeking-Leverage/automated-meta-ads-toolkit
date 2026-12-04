@@ -1,14 +1,31 @@
-# Never commit real credentials
+# Credentials — never commit
 .env
+**/.env
 clients/*/.env
 clients/*/.env.local
 
-# OS / Editor files
+# OS / editor
 .DS_Store
 Thumbs.db
 *.swp
 *.swo
 *~
 
-# Logs
+# Real client folders stay on your machine.
+# The only client folder in git is clients/example-client/.
+# In a private clone, you can stop ignoring one client folder if you want
+# its campaign.yaml in git. Never un-ignore .env.
+clients/*
+!clients/README.md
+!clients/example-client/
+!clients/example-client/**
+
+# These rules come last so they still apply inside the example.
+.env
+**/.env
+clients/*/.env
+clients/*/.env.local
 *.log
+**/state.json
+**/insights/*
+!**/insights/.gitkeep

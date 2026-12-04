@@ -7,6 +7,8 @@ description: Launch a Meta Ads campaign from campaign.yaml — walks the CLI cha
 
 Reads `clients/<client>/campaigns/<slug>/campaign.yaml` and walks the CLI chain: campaign → adset → creatives → ads. Captures IDs in `state.json`. Every write requires explicit user confirmation. Everything is created **PAUSED**.
 
+Agents never start or pause a campaign. They may recommend it. Starting happens in Ads Manager. Pausing is `scripts/pause-campaign.sh`, which only a person can run from their own terminal.
+
 ## Inputs
 
 - **Client** (required) — folder under `clients/` (e.g. `acme-co`)
@@ -16,6 +18,7 @@ If `campaign.yaml` is missing, tell the user to run `/scaffold-meta-campaign <cl
 
 ## Reference docs
 
+- Safety: `SAFETY.md`
 - Schema: `docs/04-campaign-spec-schema.md`
 - Log schema: `docs/05-launch-log-schema.md`
 - Invocation rules: `.claude/rules/meta-ads.md`
@@ -29,6 +32,8 @@ CLIENT="<client>"
 SLUG="<slug>"
 CAMPAIGN_DIR="$REPO_ROOT/clients/$CLIENT/campaigns/$SLUG"
 META="$REPO_ROOT/bin/meta"
+CHECK="$REPO_ROOT/bin/check"
+META_ID="$REPO_ROOT/bin/meta-id"
 LOG="$CAMPAIGN_DIR/launch.log"
 STATE="$CAMPAIGN_DIR/state.json"
 ```
@@ -37,7 +42,8 @@ STATE="$CAMPAIGN_DIR/state.json"
 
 - **Reads run freely** — validation, dimension checks, auth, dataset lookups
 - **Writes require per-step confirmation** — show exact command, wait for "go" or "yes"
-- **All creates PAUSED** — never pass `--status active`
+- **All creates pass `--status PAUSED`** — `bin/meta` refuses a create that does not
+- **Never start or pause** — do not pass `--status ACTIVE`. Do not run `scripts/pause-campaign.sh`. Recommend either action and let the person do it
 - **Never `--force`**, never delete
 - **Save state after each success** — partial failures must be resumable
 - **Log every action** to `launch.log` per `docs/05-launch-log-schema.md`
@@ -45,22 +51,17 @@ STATE="$CAMPAIGN_DIR/state.json"
 
 ## Steps
 
-### 1. Load and validate
+### 1. Preflight
 
-1. Read `clients/<client>/campaigns/<slug>/campaign.yaml`
-2. Validate per `docs/04-campaign-spec-schema.md`:
-   - Required fields present
-   - `daily_budget_cents` XOR `lifetime_budget_cents`
-   - Each creative: exactly one of `image:` or `video:`
-   - Image exists + ≥1080×1080 (`sips -g pixelWidth -g pixelHeight`)
-   - Video exists; if `ffprobe` available, check ≥1080×1080
-   - Every `page_id` set; every `creative_ref` matches a `creatives[].name`
-   - `objective`, `cta`, and `custom_event_type` are the uppercase enums in `docs/04-campaign-spec-schema.md`
-   - Countries are 2-letter uppercase ISO codes
-   - `OUTCOME_SALES` or `OFFSITE_CONVERSIONS`: `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only)
-   - Any EU/EEA country listed in the schema: both `dsa_beneficiary` and `dsa_payor`
-3. **Stop on any failure** — list all errors, zero writes
-4. Read existing `state.json` if present — skip completed steps
+Run the check before the first write. It creates nothing. If it prints any problem, stop. Do not continue to auth, and do not run a create.
+
+```bash
+"$CHECK" "$CLIENT" "$SLUG"
+```
+
+A non-zero exit means stop. Show the person the lines it printed.
+
+If `state.json` already has ids, still run the check. It skips Meta's validate-only call once a campaign id is saved, and the local rules still have to pass. Skip any step that already has an id.
 
 ### 2. Sanity checks (read-only, no confirmation)
 
@@ -77,11 +78,9 @@ $META $CLIENT -o json --no-input ads dataset get <pixel_id>
 
 Stop if any read fails.
 
-- Budget cap: read META_MAX_DAILY_BUDGET_CENTS / META_MAX_LIFETIME_BUDGET_CENTS from clients/<client>/.env. If campaign.yaml's budget exceeds the cap, STOP and tell the user. Never raise the cap yourself.
-
 ### 3. Show launch plan
 
-Present a summary table (campaign, adset, creatives, ads, account, pixel, page). Ask: "Ready to launch? I'll confirm each write individually."
+Present a summary table (campaign, adset, creatives, ads, account, pixel, page). Ask: "Ready to launch? I'll confirm each write individually. Everything stays paused. You start it in Ads Manager."
 
 On user confirmation, append `launch_start` to `launch.log`.
 
@@ -89,7 +88,12 @@ On user confirmation, append `launch_start` to `launch.log`.
 
 For each step: build command → show user → wait for "go" → log `step_attempt` → run → log `step_success` or `step_fail` → update `state.json`.
 
-**Parse responses:** strip non-JSON lines, pipe to `jq`, use `.[0].id`.
+**Read the new id with `bin/meta-id`.** Do not parse `.[0].id` by hand. If `bin/meta-id` exits non-zero, the step failed. Do not write an empty id into `state.json`.
+
+```bash
+output="$($META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> campaign create ...)"
+object_id="$(printf '%s\n' "$output" | "$META_ID")"
+```
 
 #### 4a — Campaign
 
@@ -97,12 +101,13 @@ For each step: build command → show user → wait for "go" → log `step_attem
 $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> campaign create \
   --name "<campaign.name>" \
   --objective <campaign.objective> \
-  --daily-budget <campaign.daily_budget_cents>
+  --daily-budget <campaign.daily_budget_cents> \
+  --status PAUSED
 ```
 
 Use `--lifetime-budget` instead of `--daily-budget` when the spec sets `lifetime_budget_cents`. Omit `--bid-strategy`. On a budgeted campaign the CLI defaults it to `LOWEST_COST_WITHOUT_CAP`. Do not POST `bid_strategy` to Graph.
 
-Save `state.campaign.id`.
+Save `state.campaign.id` from `bin/meta-id`.
 
 #### 4b — Ad set
 
@@ -112,7 +117,8 @@ $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> adset creat
   --name "<adset.name>" \
   --optimization-goal <adset.optimization_goal> \
   --billing-event <adset.billing_event> \
-  --targeting-countries <comma-separated countries>
+  --targeting-countries <comma-separated countries> \
+  --status PAUSED
 ```
 
 Add these only when the spec sets them:
@@ -139,10 +145,11 @@ $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> creative cr
   --title "<creative.title>" \
   --link-url "<creative.link_url>" \
   --url-tags "<utm params above>" \
-  --call-to-action <creative.cta>
+  --call-to-action <creative.cta> \
+  --status PAUSED
 ```
 
-Use `--video` instead of `--image` for video creatives. Add `--description` only if set in spec.
+Use `--video` instead of `--image` for video creatives. Add `--description` only if set in spec. `page_id` may come from `META_PAGE_ID` when the spec leaves it blank and `bin/check` passed.
 
 Build name→id map for ads step.
 
@@ -152,7 +159,8 @@ Build name→id map for ads step.
 $META $CLIENT -o json --no-input ads --ad-account-id <ad_account_id> ad create \
   --adset-id <ADSET_ID> \
   --name "<ad.name>" \
-  --creative-id <CREATIVE_ID>
+  --creative-id <CREATIVE_ID> \
+  --status PAUSED
 ```
 
 Add `--conversion-domain <hostname>` when `ads[].conversion_domain` is set. It is required for `OUTCOME_SALES` and `OFFSITE_CONVERSIONS`. Hostname only (`example.com`).
@@ -165,15 +173,16 @@ Set `state.completed_at`. Append `launch_complete` to `launch.log`. Show:
 
 - All object IDs
 - Ads Manager link: `https://business.facebook.com/adsmanager/manage/campaigns?act=<id without act_>&selected_campaign_ids=<campaign_id>`
-- Reminder: **everything is PAUSED** — activate in Ads Manager after review
+- Reminder: **everything is PAUSED**. You start it in Ads Manager. An agent cannot start it, and cannot pause it.
 
 ## Resume behaviour
 
-If `state.json` has partial data, reuse existing IDs and skip completed steps. To force fresh run, user deletes `state.json`.
+If `state.json` has partial data, reuse existing IDs and skip completed steps. Run `bin/check` again before any new write. To force a fresh run, the user deletes `state.json`.
 
 ## Don'ts
 
-- No `--status active`
+- No `--status ACTIVE`, and no create without `--status PAUSED`
+- No `scripts/pause-campaign.sh`
 - No silent retries
-- No writes after validation failure
-- No auto-activation
+- No writes after `bin/check` fails
+- No auto-activation, in Ads Manager or anywhere else

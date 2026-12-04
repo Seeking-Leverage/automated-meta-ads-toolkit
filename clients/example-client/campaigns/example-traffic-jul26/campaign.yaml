@@ -2,10 +2,11 @@
 # Schema reference: docs/04-campaign-spec-schema.md
 #
 # Before launching:
-#   1. Copy clients/client-example → clients/your-client and fill in .env
+#   1. Copy clients/example-client → clients/your-client and fill in .env
 #   2. Replace all placeholder IDs below (or use values from your .env)
-#   3. Add a 1080×1080+ image at images/feed-v1.jpg
-#   4. Run: /launch-meta-campaign your-client example-traffic-jul26
+#   3. Add a jpg or png at images/feed-v1.jpg (at least 1080×1080, between 4:5 and 1.91:1)
+#   4. Run: ./bin/check your-client example-traffic-jul26
+#   5. Launch paused, then start it yourself in Ads Manager
 
 ad_account_id: act_XXXXXXXXXXXXXXXXX   # or copy from clients/<client>/.env → META_ADS_ACCOUNT_ID
 

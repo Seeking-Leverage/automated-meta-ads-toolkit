@@ -99,19 +99,13 @@ Verify:
 
 ---
 
-## Step 5: Activate (explicit decision required)
+## Step 5: Start it in Ads Manager (you, not an agent)
 
-Activation is a **human decision** — not automated by the launch skill.
+Starting is a **human decision in Ads Manager**. This toolkit cannot do it. `bin/meta` refuses `--status ACTIVE`, and there is no set-live script.
 
-Show the user the exact commands and wait for explicit approval:
+Open the paused campaign in Ads Manager, review the ad, and turn it on there. An agent may tell you it is ready. The agent must not start it.
 
-```bash
-meta your-client -o json --no-input ads --ad-account-id act_XXX campaign update CAMPAIGN_ID --status ACTIVE
-meta your-client -o json --no-input ads --ad-account-id act_XXX adset update ADSET_ID --status ACTIVE
-meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID --status ACTIVE
-```
-
-**Common activation failures:**
+**Common failures after you start it:**
 
 | Error | Fix |
 | --- | --- |
@@ -154,15 +148,15 @@ Expect non-zero impressions and spend within a few hours.
 
 ## Emergency pause
 
+Pause it yourself. An agent can recommend a pause and must not run it.
+
+From your own terminal, type the campaign name when asked:
+
 ```bash
 ./scripts/pause-campaign.sh your-client your-slug
 ```
 
-Or pause the campaign directly (stops all delivery under it):
-
-```bash
-meta your-client -o json --no-input ads --ad-account-id act_XXX campaign update CAMPAIGN_ID --status PAUSED
-```
+Or pause the campaign in Ads Manager. That stops delivery for everything under it. A script that is not running in your terminal is refused.
 
 ---
 

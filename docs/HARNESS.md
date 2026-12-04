@@ -14,7 +14,10 @@ For setup instructions, see [self-service-setup.md](self-service-setup.md) (full
 └── pyproject.toml                       ← depends on meta-ads package
 
 automated-meta-ads-toolkit/              ← this repo
-├── bin/meta                             ← bash wrapper (loads client .env, execs CLI)
+├── bin/meta                             ← bash wrapper (loads client .env, ceiling, paused creates)
+├── bin/check                            ← preflight, creates nothing
+├── bin/migrate-specs                    ← uppercase old enums
+├── bin/meta-id                          ← print the new object id
 ├── clients/
 │   └── <client>/
 │       ├── .env                         ← credentials (gitignored)
@@ -65,11 +68,15 @@ Campaign intent lives in `campaign.yaml` under git. This makes specs diffable, r
 
 ### Everything creates PAUSED
 
-The launch skill never passes `--status active`. Activation is a separate human action in Ads Manager. This is an air gap between "created" and "spending."
+Every create has to pass `--status PAUSED`. `bin/meta` refuses a create that does not, and refuses `--status ACTIVE`. Starting a campaign is a human action in Ads Manager. See [SAFETY.md](../SAFETY.md).
+
+### A person pauses
+
+`scripts/pause-campaign.sh` runs only in an interactive terminal and asks the person to type the campaign name. Agents may recommend a pause. They do not run one.
 
 ### Spend ceiling per client
 
-`bin/meta` reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS` from that client's `.env`. A `--daily-budget` or `--lifetime-budget` above the cap, or a budget flag with the cap missing, stops before the CLI runs. `uv run meta` invoked on its own does not apply the ceiling.
+`bin/meta` reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS` from that client's `.env`. `--daily-budget` and `--bid-amount` are checked against the daily ceiling. `--lifetime-budget` and `--spend-cap` are checked against the lifetime ceiling. A flag above the ceiling, or a money flag with that ceiling missing, stops before the CLI runs. Reads still run. `uv run meta` invoked on its own does not apply the ceiling.
 
 ### CLI lives outside the repo
 
@@ -107,7 +114,7 @@ The launch skill passes standard UTM params as `--url-tags` on creative create. 
 
 1. **`-o json` is top-level** — `meta -o json --no-input ads ...` (not after `ads`)
 2. **`--ad-account-id` is on the `ads` group** — `meta ads --ad-account-id act_XXX campaign list`
-3. **JSON responses are arrays** — parse `.[0].id`, not `.id`
+3. **JSON responses are arrays** — `bin/meta-id` prints `.[0].id`. Do not parse it by hand.
 4. **Human-readable lines precede JSON** — strip before piping to `jq`
 5. **Enums are uppercase Click choices** — `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`, `OFFSITE_CONVERSIONS`. Other casing is rejected.
 6. **Create IDs are flags** — `adset create --campaign-id`, `ad create --adset-id`. Update and list still take a positional ID (`campaign update CAMPAIGN_ID`, `adset list CAMPAIGN_ID`).
@@ -121,7 +128,8 @@ The launch skill passes standard UTM params as `--url-tags` on creative create. 
 | Capability | CLI | Workaround |
 | --- | --- | --- |
 | Create campaign/adset/creative/ad | Yes | — |
-| Pause/activate | Yes | — |
+| Pause | Yes (`--status PAUSED`) | A person runs `scripts/pause-campaign.sh` or uses Ads Manager |
+| Start (set ACTIVE) | The CLI can | This toolkit refuses it. Start in Ads Manager |
 | Campaign `bid_strategy` | Yes (`--bid-strategy`; CBO defaults to `LOWEST_COST_WITHOUT_CAP`) | — |
 | Ad set placement edits | No | `curl` POST to `https://graph.facebook.com/v26.0/{adset-id}` |
 | Page listing | Yes (`ads page list`) | If that fails: `GET /v26.0/{sys_user_id}/assigned_pages` |
@@ -140,7 +148,7 @@ See [getting-started.md](getting-started.md) for the full walkthrough. Summary:
 2. Clone this repo, add `bin/` to PATH
 3. Install Meta Ads CLI at `~/meta-ads-cli`
 4. Create system user + assign ad account, Page, Pixel
-5. Copy `clients/client-example` → `clients/your-client`
+5. Copy `clients/example-client` → `clients/your-client`
 6. Fill in `.env`
 7. Verify: `meta your-client auth status`
 8. Scaffold + launch first campaign via skills
