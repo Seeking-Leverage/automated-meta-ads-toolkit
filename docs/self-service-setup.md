@@ -134,7 +134,7 @@ Pick a **kebab-case** name that your team will recognize (`acme-co`, `brand-reta
 cd automated-meta-ads-toolkit
 
 # Copy the example template
-cp -r clients/client-example clients/your-client-name
+cp -r clients/example-client clients/your-client-name
 
 # Create the real config (gitignored — never commit)
 cp clients/your-client-name/.env.example clients/your-client-name/.env
@@ -154,7 +154,7 @@ META_PAGE_ID=123456789012345
 META_PIXEL_ID=123456789012345
 
 # Spend ceiling for this client, in cents. Example: $100/day and $3,000 lifetime.
-# meta refuses any higher --daily-budget or --lifetime-budget.
+# meta refuses a higher --daily-budget, --lifetime-budget, --spend-cap, or --bid-amount.
 META_MAX_DAILY_BUDGET_CENTS=10000
 META_MAX_LIFETIME_BUDGET_CENTS=300000
 
@@ -176,7 +176,7 @@ META_MAX_LIFETIME_BUDGET_CENTS=300000
 Copy and edit `goals.md` so performance reviews have clear targets:
 
 ```bash
-# Already copied with client-example; edit in place:
+# Already copied with example-client; edit in place:
 $EDITOR clients/your-client-name/goals.md
 ```
 
@@ -204,7 +204,7 @@ Campaign **folder slugs** (the directory name) should be kebab-case: `summer-sal
 The repo ships an unlaunched example:
 
 ```
-clients/client-example/campaigns/example-traffic-jul26/
+clients/example-client/campaigns/example-traffic-jul26/
 ├── campaign.yaml
 ├── images/          ← add feed-v1.jpg (1080×1080+)
 └── README.md
@@ -213,7 +213,7 @@ clients/client-example/campaigns/example-traffic-jul26/
 Copy it into your client folder:
 
 ```bash
-cp -r clients/client-example/campaigns/example-traffic-jul26 \
+cp -r clients/example-client/campaigns/example-traffic-jul26 \
       clients/your-client-name/campaigns/my-first-campaign
 ```
 
@@ -260,7 +260,7 @@ Image must be **≥ 1080×1080** pixels and match the path in `campaign.yaml`.
 Repeat Part 3a–3b for each ad account:
 
 ```bash
-cp -r clients/client-example clients/another-client
+cp -r clients/example-client clients/another-client
 cp clients/another-client/.env.example clients/another-client/.env
 # Fill in that client's token and IDs
 meta another-client auth status
@@ -326,13 +326,17 @@ With Claude Code (or an agent that can read `.claude/skills/`):
 /launch-meta-campaign your-client-name my-first-campaign
 ```
 
+Run `./bin/check your-client-name my-first-campaign` first. It creates nothing. Fix every line it prints.
+
 The skill will:
 
-1. Validate `campaign.yaml` (stops on any error — zero writes)
+1. Run `bin/check` and stop on any problem — zero writes
 2. Show each CLI command and wait for your explicit **"go"**
-3. Create all objects PAUSED
-4. Write IDs to `state.json` and events to `launch.log`
-5. Auto-append UTM params to every `link_url`
+3. Create all objects with `--status PAUSED`
+4. Write IDs to `state.json` with `bin/meta-id`, and events to `launch.log`
+5. Pass UTM params as `--url-tags`. They are not written into `link_url`
+
+The agent cannot start the campaign and cannot pause it. You start it in Ads Manager.
 
 ### Option B — Manual CLI
 
@@ -354,7 +358,7 @@ See [new-campaign-playbook.md](new-campaign-playbook.md) for the full end-to-end
 
 | Task | Command or doc |
 | --- | --- |
-| Pause everything | `./scripts/pause-campaign.sh your-client-name my-first-campaign` |
+| Pause everything | You, in a terminal: `./scripts/pause-campaign.sh your-client-name my-first-campaign` |
 | Pull performance data | `./scripts/pull-insights.sh your-client-name my-first-campaign` |
 | Analyze vs goals | [03-performance-analysis.md](03-performance-analysis.md) |
 | Resume a partial launch | Re-run `/launch-meta-campaign` — reads existing `state.json` |
@@ -364,17 +368,16 @@ See [new-campaign-playbook.md](new-campaign-playbook.md) for the full end-to-end
 
 ## What to commit vs keep local
 
-| Path | Commit to git? | Notes |
+| Path | In git? | Notes |
 | --- | --- | --- |
 | `clients/<client>/.env` | **Never** | Credentials — gitignored |
-| `clients/<client>/goals.md` | Yes (if no secrets) | Business targets |
-| `clients/<client>/campaigns/<slug>/campaign.yaml` | Yes | Campaign intent — diffable |
-| `clients/<client>/campaigns/<slug>/images/` | Yes (small files) | Creative assets |
-| `clients/<client>/campaigns/<slug>/state.json` | Your choice | IDs — useful for team resumability |
-| `clients/<client>/campaigns/<slug>/launch.log` | Your choice | Audit trail |
-| `clients/<client>/campaigns/<slug>/insights/` | Optional | Snapshots — can be large |
+| `clients/<client>/` other than `example-client` | **Not in this repo** | Real client folders are gitignored so they cannot be published |
+| `state.json`, `*.log`, `insights/` | **Never** | Gitignored. IDs and pulls stay on the machine |
+| `clients/example-client/` | Yes | Placeholders only |
 
-**Recommended for agencies:** Commit specs and assets to a **private** repo — see [Fork and private-repo workflow](#fork-and-private-repo-workflow) below.
+This repo ignores every client folder except `clients/example-client/`. That is what keeps a public push from including a real account. In a private clone, you can stop ignoring one client folder if you want its `campaign.yaml` in git. Still never commit `.env`.
+
+**Recommended for agencies:** Keep the working copy private — see [Fork and private-repo workflow](#fork-and-private-repo-workflow) below.
 
 ---
 
@@ -516,7 +519,7 @@ chmod +x bin/meta
 export PATH="$PWD/bin:$PATH"
 
 # Create client config locally (never committed)
-cp -r clients/client-example clients/acme-co
+cp -r clients/example-client clients/acme-co
 cp clients/acme-co/.env.example clients/acme-co/.env
 # Fill in .env — from 1Password, Vault, or a secure handoff, not git
 ```
@@ -555,7 +558,7 @@ git merge upstream/main
 git push origin main
 ```
 
-Do this monthly or when release notes mention changes you want. Your `clients/` data merges cleanly in most cases because upstream only touches `client-example`.
+Do this monthly or when release notes mention changes you want. Your `clients/` data merges cleanly in most cases because upstream only touches `example-client`.
 
 ### Do not use the Fork button
 
@@ -579,7 +582,7 @@ Every teammate still runs their own local setup (Part 1 + Part 4) — the privat
 
 - [ ] Private remote created; `upstream` points at Seeking Leverage public repo
 - [ ] `clients/<client>/.env` exists locally, never staged in git
-- [ ] Real client folders committed to private repo (not `client-example` placeholders only)
+- [ ] Real client folders stay out of this public repo (`example-client` is placeholders only)
 - [ ] Team knows to `git fetch upstream && git merge upstream/main` periodically
 - [ ] Credentials distributed via secrets manager, not Slack/email in plaintext
 

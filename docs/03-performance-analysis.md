@@ -14,7 +14,7 @@ After activation and delivery confirmation ([02-review-and-launch.md](02-review-
 | `clients/<client>/campaigns/<slug>/insights/<date>/` | Saved snapshots from `pull-insights.sh` |
 | `clients/<client>/goals.md` | Optimization metric vs success metric targets |
 
-Fill in `goals.md` before your first analysis round — see `clients/client-example/goals.md`.
+Fill in `goals.md` before your first analysis round — see `clients/example-client/goals.md`.
 
 ---
 

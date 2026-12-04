@@ -28,7 +28,7 @@ CLIENT="${1:-}"
 
 if [[ -z "$CLIENT" || "$CLIENT" == --* ]]; then
   echo "error: Please specify a client name." >&2
-  echo "Example: meta client-example -o json --no-input ads campaign list" >&2
+  echo "Example: meta example-client -o json --no-input ads campaign list" >&2
   exit 2
 fi
 
@@ -93,12 +93,26 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 127
 fi
 
-# Hard spend ceiling: block any budget flag above the client's cap (fail closed if cap unset).
-# Campaign and ad set create/update all use --daily-budget and --lifetime-budget (meta-ads 1.3.1).
-# Click rejects shortened flags (--daily-bud) before any API call. There is no params file
-# on those commands; --targeting and --promoted-object JSON are not budget fields.
-check_budget_cap() {
-  local cap_var="$1" flag="$2"; shift 2
+# Safety gate. Runs before the CLI, so a refusal never reaches Meta.
+# Money flags are cents. Click rejects shortened flags (--daily-bud) itself.
+refuse() {
+  echo "Refused: $*" >&2
+  exit 3
+}
+
+dollars() {
+  local cents="$1"
+  if (( cents % 100 == 0 )); then
+    echo "$((cents / 100))"
+  else
+    printf "%d.%02d" $((cents / 100)) $((cents % 100))
+  fi
+}
+
+# --daily-budget and --bid-amount use the daily ceiling.
+# --lifetime-budget and --spend-cap (a lifetime limit) use the lifetime ceiling.
+check_money_flag() {
+  local cap_var="$1" flag="$2" ceiling="$3"; shift 3
   local cap="${!cap_var:-}" prev="" val
   for arg in "$@"; do
     val=""
@@ -107,17 +121,56 @@ check_budget_cap() {
     fi
     if [[ -n "$val" ]]; then
       if [[ -z "$cap" ]]; then
-        echo "error: $flag used but $cap_var is not set in clients/$CLIENT/.env" >&2; exit 3
+        refuse "$flag $val was blocked because $cap_var is not set for this client. Add it to clients/$CLIENT/.env, then retry."
       fi
-      if ! [[ "$val" =~ ^[0-9]+$ ]] || (( val > cap )); then
-        echo "error: $flag $val exceeds $cap_var=$cap for client '$CLIENT'" >&2; exit 3
+      if ! [[ "$val" =~ ^[0-9]+$ ]]; then
+        refuse "$flag $val is not a whole number of cents. Pass cents, like 5000 for \$50."
+      fi
+      if (( val > cap )); then
+        refuse "$flag $val cents is above this client's \$$(dollars "$cap") $ceiling. Lower it or raise $cap_var in clients/$CLIENT/.env."
       fi
     fi
     prev="$arg"
   done
 }
-check_budget_cap META_MAX_DAILY_BUDGET_CENTS --daily-budget "$@"
-check_budget_cap META_MAX_LIFETIME_BUDGET_CENTS --lifetime-budget "$@"
+
+# Starting is human-only. Creates must say PAUSED. No other status is sent.
+check_status() {
+  local prev="" arg status="" saw=0 is_create=0 upper
+  for arg in "$@"; do
+    case "$prev" in
+      campaign|adset|ad|creative|catalog|product-set|product-item|product-feed|dataset)
+        [[ "$arg" == "create" ]] && is_create=1
+        ;;
+    esac
+    if [[ "$prev" == "--status" ]]; then
+      status="$arg"
+      saw=1
+    elif [[ "$arg" == --status=* ]]; then
+      status="${arg#*=}"
+      saw=1
+    fi
+    prev="$arg"
+  done
+
+  if [[ "$saw" -eq 1 ]]; then
+    upper="$(printf '%s' "$status" | tr '[:lower:]' '[:upper:]')"
+    if [[ "$upper" == "ACTIVE" ]]; then
+      refuse "--status $status was blocked. This toolkit never starts a campaign. Review the paused campaign, then start it yourself in Ads Manager."
+    fi
+    if [[ "$status" != "PAUSED" ]]; then
+      refuse "--status $status was blocked. The only status this toolkit sets is PAUSED. Change anything else in Ads Manager."
+    fi
+  elif [[ "$is_create" -eq 1 ]]; then
+    refuse "this create has no --status PAUSED. Add --status PAUSED. This toolkit never starts a campaign; you start it in Ads Manager."
+  fi
+}
+
+check_status "$@"
+check_money_flag META_MAX_DAILY_BUDGET_CENTS --daily-budget "/day ceiling" "$@"
+check_money_flag META_MAX_LIFETIME_BUDGET_CENTS --lifetime-budget "lifetime ceiling" "$@"
+check_money_flag META_MAX_LIFETIME_BUDGET_CENTS --spend-cap "lifetime ceiling" "$@"
+check_money_flag META_MAX_DAILY_BUDGET_CENTS --bid-amount "/day ceiling" "$@"
 
 cd "$PROJECT_DIR"
 exec uv run meta "$@"

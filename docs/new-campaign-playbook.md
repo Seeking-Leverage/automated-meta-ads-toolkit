@@ -44,13 +44,19 @@ There is **no** `meta campaign launch` CLI command. Launch via the **`launch-met
 /launch-meta-campaign <client> <slug>
 ```
 
+Run the check yourself first if you want to see the problems before the agent does:
+
+```bash
+./bin/check your-client my-campaign-slug
+```
+
 The skill will:
 
-1. Validate the spec (stop on any error — zero writes)
+1. Run `bin/check` and stop on any problem — zero writes
 2. Show each CLI command and wait for your explicit "go"
-3. Create campaign → ad set → creatives → ads, all **PAUSED**
-4. Write IDs to `state.json` and events to `launch.log`
-5. Auto-append UTM tracking params to every `link_url`
+3. Create campaign → ad set → creatives → ads, all **PAUSED** (`--status PAUSED`)
+4. Write IDs to `state.json` with `bin/meta-id`, and events to `launch.log`
+5. Pass UTM params as `--url-tags`. They are not written into `link_url`.
 
 ## Step 5: Review before activating
 
@@ -70,15 +76,17 @@ See **[03-performance-analysis.md](03-performance-analysis.md)** for monitoring 
 
 ## Step 7: Pause if needed
 
+You pause it. An agent can recommend a pause and must not run the script. From your own terminal:
+
 ```bash
 ./scripts/pause-campaign.sh your-client my-campaign-slug
-# or dry-run first:
-./scripts/pause-campaign.sh --dry-run your-client my-campaign-slug
 ```
+
+It asks you to type the campaign name. A run that is not in a terminal is refused. You can also pause the campaign in Ads Manager.
 
 ## Tips
 
-- Campaigns stay PAUSED until you activate them in Ads Manager
+- Campaigns stay PAUSED until you start them in Ads Manager. Nothing in this repo can set one to ACTIVE.
 - Store repeated IDs in the client's `.env` to avoid retyping
 - `creative_ref` must exactly match a `creatives[].name`
 - Use uppercase enums for `objective`, `custom_event_type`, and `cta` (`OUTCOME_SALES`, `PURCHASE`, `LEARN_MORE`)

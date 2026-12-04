@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Uppercase Meta Ads CLI 1.3.1 enums in campaign specs.
+
+Finds every campaign.yaml under clients/, prints a diff, and writes only
+with --write. A second run changes nothing.
+
+Converted fields: objective, cta, custom_event_type.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import re
+import sys
+from pathlib import Path
+
+# A whole line that is one of the three enum keys, optional quotes, optional comment.
+ENUM_LINE = re.compile(
+    r"^(\s*)(objective|cta|custom_event_type)(\s*:\s*)"
+    r"(?P<q>['\"]?)([A-Za-z][A-Za-z0-9_]*)(?P=q)"
+    r"(\s*(#.*)?)?\s*$"
+)
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def transform(text: str) -> str:
+    lines = text.splitlines(keepends=True)
+    out = []
+    for line in lines:
+        newline = "\n" if line.endswith("\n") else ""
+        body = line[:-1] if newline else line
+        # Keep a trailing \r out of the match, then restore it.
+        cr = "\r" if body.endswith("\r") else ""
+        if cr:
+            body = body[:-1]
+        match = ENUM_LINE.match(body)
+        if match:
+            value = match.group(5)
+            upper = value.upper()
+            if upper != value:
+                body = f"{match.group(1)}{match.group(2)}{match.group(3)}{match.group('q')}{upper}{match.group('q')}{match.group(6) or ''}"
+        out.append(body + cr + newline)
+    return "".join(out)
+
+
+def campaign_files(root: Path) -> list[Path]:
+    clients = root / "clients"
+    if not clients.is_dir():
+        return []
+    return sorted(p for p in clients.glob("**/campaign.yaml") if p.is_file())
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Uppercase 1.3.1 enums in campaign.yaml files.")
+    parser.add_argument("--write", action="store_true", help="Write the converted files. Without this, only a diff is printed.")
+    parser.add_argument("--root", type=Path, default=None, help="Repo root (default: this repo).")
+    args = parser.parse_args(argv)
+
+    root = (args.root or repo_root()).resolve()
+    files = campaign_files(root)
+    if not files:
+        print(f"No campaign.yaml files under {root / 'clients'}")
+        return 0
+
+    changed = 0
+    for path in files:
+        original = path.read_text(encoding="utf-8")
+        updated = transform(original)
+        if updated == original:
+            continue
+        changed += 1
+        rel = path.relative_to(root).as_posix()
+        diff = difflib.unified_diff(
+            original.splitlines(keepends=True),
+            updated.splitlines(keepends=True),
+            fromfile=f"a/{rel}",
+            tofile=f"b/{rel}",
+        )
+        sys.stdout.writelines(diff)
+        print()
+        if args.write:
+            path.write_text(updated, encoding="utf-8")
+
+    if changed == 0:
+        print("No changes.")
+        return 0
+    if args.write:
+        print(f"Updated {changed} file{'s' if changed != 1 else ''}.")
+    else:
+        print(f"Dry run: {changed} file{'s' if changed != 1 else ''} would change. Re-run with --write to apply.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

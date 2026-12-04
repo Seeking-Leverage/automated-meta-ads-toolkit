@@ -91,9 +91,10 @@ The template uses `YYYYMMDD_Client_Purpose_Geo_MonthYear` as an **example** conv
 
 Tell the user, in order:
 
-1. Drop a 1080×1080+ image at `clients/<client>/campaigns/<slug>/images/feed-v1.jpg`
+1. Drop a 1080×1080+ image at `clients/<client>/campaigns/<slug>/images/feed-v1.jpg` (between 4:5 and 1.91:1; not 9:16)
 2. Edit `campaign.yaml`: replace placeholders, adjust budget, verify IDs
-3. Run `/launch-meta-campaign <client> <slug>`
+3. Run `./bin/check <client> <slug>` and fix every line it prints
+4. Run `/launch-meta-campaign <client> <slug>`
 
 Do **not** run the launch skill from here — scaffold and launch are separate steps.
 

@@ -4,7 +4,9 @@
 
 | Doc | Audience | Purpose |
 | --- | --- | --- |
-| **[self-service-setup.md](self-service-setup.md)** | Anyone cloning the public repo | Full self-service path: install → customize → verify → launch; includes Linux/WSL notes and private-repo workflow |
+| **[../README.md](../README.md)** | Anyone new | Install, one client, the check, a paused launch, start in Ads Manager |
+| **[../SAFETY.md](../SAFETY.md)** | Anyone about to spend | Ceiling, paused creates, human-only start and pause |
+| [self-service-setup.md](self-service-setup.md) | Anyone cloning the public repo | Longer path, Linux/WSL notes, private-repo workflow |
 | [getting-started.md](getting-started.md) | Experienced operators | Shorter setup: prerequisites → Business Manager → first client → first command |
 | [clients/README.md](../clients/README.md) | Agencies with multiple clients | Adding clients, folder structure, rules |
 
@@ -39,4 +41,4 @@ Invocation rules: `.claude/rules/meta-ads.md`
 
 ## Example campaign
 
-See `clients/client-example/campaigns/example-traffic-jul26/` for a ready-to-customize folder with `campaign.yaml`, images, and insights structure.
+See `clients/example-client/campaigns/example-traffic-jul26/` for a ready-to-customize folder with `campaign.yaml`, images, and insights structure.

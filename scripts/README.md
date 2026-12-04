@@ -8,10 +8,13 @@ Requires `bin/meta` on PATH or run from repo root (scripts resolve paths automat
 
 Pauses all resources recorded in `state.json` (ads → adset → campaign). Never deletes.
 
+A person runs this from their own terminal. It asks them to type the campaign name, and the name has to match. An agent, or any run without a terminal, is refused. The person can also pause the campaign in Ads Manager.
+
 ```bash
 ./scripts/pause-campaign.sh acme-co summer-sale-jul26
-./scripts/pause-campaign.sh --dry-run acme-co summer-sale-jul26
 ```
+
+`--dry-run` prints the updates and pauses nothing. It still has to be run from a terminal.
 
 ## pull-insights.sh
 

@@ -4,6 +4,15 @@ Manual step-by-step for creating a campaign via the CLI. For the automated path,
 
 This produces a fully built campaign (campaign → ad set → creative → ad) in **PAUSED** status.
 
+Before the first create, run `./bin/check your-client <slug>`. If it prints a problem, fix that and run it again. It creates nothing.
+
+Every create below includes `--status PAUSED`. `bin/meta` refuses the command without it. Pipe the output through `bin/meta-id` to print the new id:
+
+```bash
+output="$(meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX campaign create ...)"
+campaign_id="$(printf '%s\n' "$output" | bin/meta-id)"
+```
+
 ## Prerequisites
 
 - Meta Ads CLI installed and working
@@ -28,10 +37,11 @@ Exit code 3 on auth status means the token expired — generate a new one in Bus
 meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX campaign create \
   --name "Your Campaign Name" \
   --objective OUTCOME_SALES \
-  --daily-budget 5000
+  --daily-budget 5000 \
+  --status PAUSED
 ```
 
-Budget is in cents (5000 = $50/day). `meta` refuses the command when that number is above `META_MAX_DAILY_BUDGET_CENTS` in the client's `.env`, and nothing is sent to Meta. Save the campaign ID from the JSON response (`.[0].id`).
+Budget is in cents (5000 = $50/day). `meta` refuses the command when that number is above the client's ceiling, and nothing is sent to Meta. The same ceiling covers `--lifetime-budget`, `--spend-cap`, and `--bid-amount`. See [SAFETY.md](../SAFETY.md). Save the campaign id with `bin/meta-id`.
 
 Omitting `--bid-strategy` on a budgeted campaign defaults to `LOWEST_COST_WITHOUT_CAP`.
 
@@ -48,7 +58,8 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   --billing-event IMPRESSIONS \
   --targeting-countries US \
   --pixel-id YOUR_PIXEL_ID \
-  --custom-event-type PURCHASE
+  --custom-event-type PURCHASE \
+  --status PAUSED
 ```
 
 Do not set an ad set budget here. The campaign already has one. For EU or EEA countries, also pass `--dsa-beneficiary` and `--dsa-payor`.
@@ -67,7 +78,8 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   --title "Your headline here" \
   --link-url "https://yourwebsite.com/landing-page" \
   --url-tags "utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}" \
-  --call-to-action LEARN_MORE
+  --call-to-action LEARN_MORE \
+  --status PAUSED
 ```
 
 CTAs are uppercase: `LEARN_MORE`, `SIGN_UP`, `SHOP_NOW`, `BUY_NOW`, `CONTACT_US`, `DOWNLOAD`.
@@ -80,7 +92,8 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   --adset-id ADSET_ID \
   --name "Your Ad Name" \
   --creative-id CREATIVE_ID \
-  --conversion-domain yourdomain.com
+  --conversion-domain yourdomain.com \
+  --status PAUSED
 ```
 
 `--conversion-domain` is the hostname only. It is required for `OUTCOME_SALES` and `OFFSITE_CONVERSIONS`.
@@ -93,7 +106,7 @@ meta your-client -o json --no-input ads adset list CAMPAIGN_ID
 meta your-client -o json --no-input ads ad list ADSET_ID
 ```
 
-All objects should show `PAUSED` status. Activate manually in Ads Manager.
+All objects should show `PAUSED` status. Start the campaign yourself in Ads Manager. This toolkit cannot set a campaign to ACTIVE.
 
 ## Troubleshooting
 

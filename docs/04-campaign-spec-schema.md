@@ -112,12 +112,12 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 
 ## Validation rules
 
-The launch skill verifies all of these **before any write**. On failure: stop, list all errors, run zero writes.
+`bin/check <client> <slug>` verifies all of these **before any write**. On failure: one plain line per problem, zero writes. The launch skill runs that check and stops if it fails.
 
 1. **Required fields** — `ad_account_id`, `campaign.name`, `campaign.objective`, budget (`daily_budget_cents` XOR `lifetime_budget_cents`), `adset.name`, `adset.optimization_goal`, `adset.countries`, `creatives[]`, `ads[]`
 2. **Conversion coupling** — if `optimization_goal: OFFSITE_CONVERSIONS` or `objective: OUTCOME_SALES`, `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only, no scheme or path) are required
 3. **Creative asset** — exactly one of `image:` or `video:` per creative; file must exist on disk
-4. **Image dimensions** — ≥1080×1080 (checked via `sips` on macOS)
+4. **Image dimensions** — at least 1080×1080, and aspect ratio between 4:5 and 1.91:1. Story (9:16) images are not supported in this version. File size at most 30MB.
 5. **Video dimensions** — ≥1080×1080 if `ffprobe` available (optional check)
 6. **Page ID** — every `creatives[].page_id` must be set
 7. **Creative refs** — every `ads[].creative_ref` must match a `creatives[].name`
@@ -155,7 +155,7 @@ The launch skill verifies all of these **before any write**. On failure: stop, l
 | `ad_account_id` | `meta ads --ad-account-id act_XXX` |
 | `campaign.name` | `meta ads campaign create --name` |
 | `campaign.objective` | `--objective` |
-| `campaign.daily_budget_cents` | `--daily-budget` (blocked by `bin/meta` when above the client cap) |
+| `campaign.daily_budget_cents` | `--daily-budget` (blocked by `bin/meta` when above the daily ceiling) |
 | `adset` parent | `--campaign-id` (not a positional argument) |
 | `adset.optimization_goal` | `--optimization-goal` |
 | `adset.custom_event_type` | `--custom-event-type` |
@@ -169,8 +169,10 @@ Correct invocation order:
 
 ```bash
 meta -o json --no-input ads --ad-account-id act_XXX campaign create \
-  --name "..." --objective OUTCOME_SALES --daily-budget 5000
+  --name "..." --objective OUTCOME_SALES --daily-budget 5000 --status PAUSED
 ```
+
+Pipe the JSON through `bin/meta-id` to print the new id.
 
 ---
 
@@ -178,7 +180,7 @@ meta -o json --no-input ads --ad-account-id act_XXX campaign create \
 
 1. **`-o json` is a top-level flag** — before the subcommand, not after
 2. **`--ad-account-id` is on the `ads` group** — not top-level
-3. **JSON responses are arrays** — parse `.[0].id`, not `.id`
+3. **JSON responses are arrays** — `bin/meta-id` prints the id. It exits non-zero when the id is missing.
 4. **Human-readable lines precede JSON** — strip non-JSON lines before piping to `jq`
 5. **New ads show `effective_status: IN_PROCESS`** — review queue; `status` is still `PAUSED`
 6. **CBO bid strategy** — omitting `--bid-strategy` on a budgeted campaign defaults to `LOWEST_COST_WITHOUT_CAP`. Do not patch it through Graph.
