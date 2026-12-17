@@ -64,7 +64,7 @@ uv run meta --version
 ```bash
 git clone https://github.com/Seeking-Leverage/automated-meta-ads-toolkit.git
 cd automated-meta-ads-toolkit
-chmod +x bin/meta bin/check bin/report bin/migrate-specs bin/meta-id scripts/doctor.sh scripts/launch-campaign.sh
+chmod +x bin/meta bin/check bin/report bin/migrate-specs bin/meta-id scripts/doctor.sh scripts/launch-campaign.sh scripts/week.sh
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -137,14 +137,13 @@ To pause later, run this yourself in your own terminal and type the campaign nam
 ./scripts/pause-campaign.sh acme-co example-traffic-jul26
 ```
 
-After it has been running, pull a snapshot and read it against the goal:
+After it has been running, read every launched campaign for the client:
 
 ```bash
-./scripts/pull-insights.sh acme-co example-traffic-jul26
-./bin/report acme-co example-traffic-jul26
+./scripts/week.sh acme-co
 ```
 
-`goals.yaml` holds the success event and the dollar target. The report prints spend, results, cost against that target, the prior 7 days, and the ads ranked by that cost.
+Each campaign gets `insights/<date>/readout.md`. `goals.yaml` holds the success event and the dollar target. The note shows spend, results, cost against that target, the prior 7 days, and the ads ranked by that cost. When it says to add a creative, add it to `campaign.yaml` and run `./scripts/launch-campaign.sh --confirm` again. That creates only the new paused ad.
 
 ## How money is capped
 
@@ -200,6 +199,7 @@ Real client folders, `.env`, `state.json`, insight pulls, and logs are gitignore
 ./bin/report <client> <slug>
 ./scripts/pause-campaign.sh <client> <slug>    # you, at a terminal
 ./scripts/pull-insights.sh <client> <slug>
+./scripts/week.sh <client>
 ```
 
 See [scripts/README.md](scripts/README.md).

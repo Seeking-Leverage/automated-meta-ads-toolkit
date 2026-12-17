@@ -122,6 +122,7 @@ needles = [
     "Ad_V1 frequency is 3.4",
     "Ad_V1 costs $4.00 per landing_page_view, above the $2.50 target",
     "Ad_V3 spent $0",
+    "./scripts/launch-campaign.sh --confirm reporttest summer-sale",
 ]
 missing = [item for item in needles if item not in text]
 v2 = text.find("Ad_V2:")

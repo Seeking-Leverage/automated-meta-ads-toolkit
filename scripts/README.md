@@ -60,7 +60,16 @@ Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/
 ./bin/report acme-co summer-sale-jul26
 ```
 
-The report reads `clients/<client>/campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `target_cost` is dollars. `action_type` is the insights name, such as `landing_page_view`.
+The report reads `clients/<client>/campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `target_cost` is dollars. `action_type` is the insights name, such as `landing_page_view`. It writes the same note to `insights/<date>/readout.md`.
+
+## week.sh
+
+Pulls insights and writes that readout for every launched campaign of one client. A campaign counts once `state.json` has a campaign id. Unlaunched folders are skipped.
+
+```bash
+./scripts/week.sh acme-co
+./scripts/week.sh acme-co 2026-07-02
+```
 
 ```bash
 ./scripts/pull-insights.sh acme-co summer-sale-jul26

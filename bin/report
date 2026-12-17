@@ -7,6 +7,7 @@ Usage:
 Reads goals.yaml (campaign file, otherwise the client file) and the latest
 insights snapshot. Last 7 days and the prior 7 days are the calendar windows
 pull-insights.sh saves as recent-7d and prior-7d. target_cost is dollars.
+Writes the same note to insights/<date>/readout.md.
 """
 
 from __future__ import annotations
@@ -342,35 +343,40 @@ def main(argv: list[str]) -> int:
     prior_count = result_count(prior, action) if prior else 0.0
     prior_cost = result_cost(prior, action) if prior else None
 
-    print(f"{campaign_name} · {client}/{slug} · snapshot {label}")
-    print()
+    lines: list[str] = []
+
+    def say(text: str = "") -> None:
+        lines.append(text)
+
+    say(f"{campaign_name} · {client}/{slug} · snapshot {label}")
+    say()
     target_text = money(target_value) if target_value is not None else "not set"
-    print(f"Success: {success_name} ({action}), target {target_text}")
-    print(
+    say(f"Success: {success_name} ({action}), target {target_text}")
+    say(
         f"Last 7 days ({window_text}): spend {money(spend)}, "
         f"{whole(count)} results, {money(cost) if cost is not None else 'no cost'} each, "
         f"{target_phrase(cost, target_value)}"
     )
     if used_preset:
-        print("The prior 7 days were not saved with this snapshot. Pull insights again to compare weeks.")
+        say("The prior 7 days were not saved with this snapshot. Pull insights again to compare weeks.")
     elif not prior:
-        print("The prior 7 days were not saved with this snapshot. Pull insights again to compare weeks.")
+        say("The prior 7 days were not saved with this snapshot. Pull insights again to compare weeks.")
     else:
         prior_spend = as_float(prior.get("spend"))
-        print(
+        say(
             f"Prior 7 days ({prior_window[0]} to {prior_window[1]}): spend {money(prior_spend)}, "
             f"{whole(prior_count)} results, "
             f"{money(prior_cost) if prior_cost is not None else 'no cost'} each"
         )
         if cost is not None and prior_cost is not None:
             if cost < prior_cost - 0.005:
-                print(f"Cost per result fell from {money(prior_cost)} to {money(cost)}.")
+                say(f"Cost per result fell from {money(prior_cost)} to {money(cost)}.")
             elif cost > prior_cost + 0.005:
-                print(f"Cost per result rose from {money(prior_cost)} to {money(cost)}.")
+                say(f"Cost per result rose from {money(prior_cost)} to {money(cost)}.")
             else:
-                print(f"Cost per result was unchanged at {money(cost)}.")
+                say(f"Cost per result was unchanged at {money(cost)}.")
         elif prior_count == 0:
-            print("The prior week has no results, so cost cannot be compared.")
+            say("The prior week has no results, so cost cannot be compared.")
 
     opt_action = str(optimization.get("action_type") or "").strip()
     if opt_action:
@@ -378,7 +384,7 @@ def main(argv: list[str]) -> int:
         opt_count = result_count(recent, opt_action)
         opt_cost = result_cost(recent, opt_action)
         cost_bit = f", {money(opt_cost)} each" if opt_cost is not None else ""
-        print(
+        say(
             f"Optimization: {opt_name} ({opt_action}): {whole(opt_count)} in this window"
             f"{cost_bit}. This is not compared to the success target."
         )
@@ -389,7 +395,7 @@ def main(argv: list[str]) -> int:
         life_count = result_count(lifetime, action)
         life_cost = result_cost(lifetime, action)
         life_cost_text = money(life_cost) if life_cost is not None else "no cost"
-        print(
+        say(
             f"Lifetime: spend {money(life_spend)}, {whole(life_count)} results, {life_cost_text} each."
         )
 
@@ -402,11 +408,12 @@ def main(argv: list[str]) -> int:
         ranked.append((ad_cost is None, ad_cost if ad_cost is not None else 0.0, name, row, ad_count, ad_spend, preset))
     ranked.sort(key=lambda item: (item[0], item[1], item[2]))
 
-    print()
-    print("Ads, cheapest success result first:")
+    say()
+    say("Ads, cheapest success result first:")
     if not ranked:
-        print("  No per-ad files in this snapshot.")
+        say("  No per-ad files in this snapshot.")
     preset_ads = False
+    suggest_creative = False
     for _missing, _cost, name, row, ad_count, ad_spend, preset in ranked:
         preset_ads = preset_ads or preset
         freq = as_float(row.get("frequency"))
@@ -416,17 +423,19 @@ def main(argv: list[str]) -> int:
             detail = "no result cost"
         else:
             detail = f"{money(_cost)} each, {whole(ad_count)} results, frequency {freq:.1f}"
-        print(f"  {name}: spend {money(ad_spend)}, {detail}")
+        say(f"  {name}: spend {money(ad_spend)}, {detail}")
     if preset_ads:
-        print("Ad ranking uses Meta's last_7d preset because recent-7d ad files were not saved.")
+        say("Ad ranking uses Meta's last_7d preset because recent-7d ad files were not saved.")
 
     notes: list[str] = []
     if spend < 0.005:
         notes.append("The campaign spent $0 in this window. Check review status and billing in Ads Manager.")
     if frequency >= 5:
         notes.append(f"Campaign frequency is {frequency:.1f}. That is audience exhaustion. Refresh the creative.")
+        suggest_creative = True
     elif frequency >= 3:
         notes.append(f"Campaign frequency is {frequency:.1f}. Add a new creative or broaden targeting.")
+        suggest_creative = True
     if impressions >= 1000 and 0 < ctr < 0.5:
         notes.append(f"CTR is {ctr:.2f}% on {whole(impressions)} impressions. Below 0.5% on feed is a concern.")
     if target_value is not None and cost is not None and cost > target_value + 0.005:
@@ -439,21 +448,35 @@ def main(argv: list[str]) -> int:
             notes.append(f"{name} spent $0 in this window. Check review status and billing in Ads Manager.")
         if freq >= 5:
             notes.append(f"{name} frequency is {freq:.1f}. That is audience exhaustion. Refresh the creative.")
+            suggest_creative = True
         elif freq >= 3:
             notes.append(f"{name} frequency is {freq:.1f}. Add a new creative or broaden targeting.")
+            suggest_creative = True
         if target_value is not None and ad_cost is not None and ad_cost > target_value + 0.005:
             notes.append(f"{name} costs {money(ad_cost)} per {action}, above the {money(target_value)} target.")
+    if suggest_creative:
+        notes.append(
+            "To add one, add the creative and a matching ad to campaign.yaml, then run "
+            f"./scripts/launch-campaign.sh --confirm {client} {slug}. "
+            "That creates only the new paused ad."
+        )
 
-    print()
+    say()
     learned = learning_note(state, label)
     if learned:
-        print(learned)
+        say(learned)
     if notes:
-        print("Look at:")
+        say("Look at:")
         for note in notes:
-            print(f"  {note}")
+            say(f"  {note}")
     else:
-        print("Nothing in the rules stands out. Frequency is under 3, delivery is non-zero, and the success cost is at or under the target.")
+        say("Nothing in the rules stands out. Frequency is under 3, delivery is non-zero, and the success cost is at or under the target.")
+
+    text = "\n".join(lines).rstrip() + "\n"
+    sys.stdout.write(text)
+    readout = snapshot / "readout.md"
+    readout.write_text(text, encoding="utf-8")
+    print(f"Saved {readout.relative_to(ROOT)}")
     return 0
 
 

@@ -250,7 +250,8 @@ See [clients/README.md](../clients/README.md) for details.
 | Pause campaign | `./scripts/pause-campaign.sh <client> <slug>` |
 | Start a campaign | In Ads Manager, after the launch is paused |
 | Pull insights | `./scripts/pull-insights.sh <client> <slug>` |
-| Read them against the goal | `./bin/report <client> <slug>` |
+| Read one campaign against the goal | `./bin/report <client> <slug>` |
+| Read every launched campaign | `./scripts/week.sh <client>` |
 | Review before activating | [02-review-and-launch.md](02-review-and-launch.md) |
 | Monitor performance | [03-performance-analysis.md](03-performance-analysis.md) |
 | Campaign YAML schema | [04-campaign-spec-schema.md](04-campaign-spec-schema.md) |
