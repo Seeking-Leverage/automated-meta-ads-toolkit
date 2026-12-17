@@ -24,6 +24,12 @@ jobs:
         run: bash tests/migrate-specs.sh
       - name: Test preflight
         run: bash tests/check.sh
+      - name: Test goal readout
+        run: bash tests/report.sh
+      - name: Test client doctor
+        run: bash tests/doctor.sh
+      - name: Test paused launch script
+        run: bash tests/launch-campaign.sh
       - name: Test id helper
         run: bash tests/meta-id.sh
       - name: Test paused launch chain

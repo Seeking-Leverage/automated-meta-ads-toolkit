@@ -15,13 +15,15 @@ For setup instructions, see [self-service-setup.md](self-service-setup.md) (full
 
 automated-meta-ads-toolkit/              ← this repo
 ├── bin/meta                             ← bash wrapper (loads client .env, ceiling, paused creates)
-├── bin/check                            ← preflight, creates nothing
+├── bin/check                            ← campaign preflight, creates nothing
+├── bin/report                           ← goal readout from a saved snapshot
 ├── bin/migrate-specs                    ← uppercase old enums
 ├── bin/meta-id                          ← print the new object id
 ├── clients/
 │   └── <client>/
 │       ├── .env                         ← credentials (gitignored)
-│       ├── goals.md                     ← optimization vs success metrics
+│       ├── goals.md                     ← optimization vs success, in prose
+│       ├── goals.yaml                   ← the numbers bin/report reads
 │       └── campaigns/<slug>/
 │           ├── campaign.yaml            ← intent
 │           ├── state.json               ← outcomes (IDs)
@@ -29,7 +31,7 @@ automated-meta-ads-toolkit/              ← this repo
 │           ├── ops.log                  ← post-launch timeline (JSONL)
 │           ├── images/ videos/ insights/
 ├── docs/                                ← guides and schemas
-├── scripts/                             ← pause, pull-insights
+├── scripts/                             ← doctor, launch, pause, pull-insights
 └── .claude/
     ├── skills/                          ← scaffold + launch skills
     └── rules/meta-ads.md                ← agent invocation rules

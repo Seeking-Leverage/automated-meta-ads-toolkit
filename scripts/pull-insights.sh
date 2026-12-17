@@ -2,8 +2,10 @@
 # pull-insights.sh — snapshot campaign insights into the campaign insights/ folder.
 #
 # The optional third argument is a snapshot folder name (YYYY-MM-DD). It does
-# not filter the API. The files are lifetime, last 30 days, last 7 days,
+# not filter the presets. The files are lifetime, last 30 days, last 7 days,
 # month-to-date, and a last-7-days platform breakdown, plus per-ad last 7 days.
+# recent-7d and prior-7d are calendar weeks ending the day before the folder
+# date, so bin/report can compare this week with the week before.
 #
 # Usage:
 #   pull-insights.sh <client> <slug> [YYYY-MM-DD]
@@ -118,8 +120,24 @@ pull() {
   return 1
 }
 
+windows="$(python3 -c '
+import datetime, sys
+try:
+    label = datetime.date.fromisoformat(sys.argv[1])
+except ValueError:
+    raise SystemExit(2)
+print(
+    (label - datetime.timedelta(days=7)).isoformat(),
+    (label - datetime.timedelta(days=1)).isoformat(),
+    (label - datetime.timedelta(days=14)).isoformat(),
+    (label - datetime.timedelta(days=8)).isoformat(),
+)
+' "$LABEL")" || { echo "error: snapshot label is not a real date." >&2; exit 2; }
+read -r RECENT_SINCE RECENT_UNTIL PRIOR_SINCE PRIOR_UNTIL <<< "$windows"
+
 echo "Client: $CLIENT | Slug: $SLUG | Campaign: $CAMPAIGN_ID | Snapshot: $LABEL"
 echo "The folder name is when this snapshot was saved. It does not change the date presets."
+echo "Readout windows: recent $RECENT_SINCE to $RECENT_UNTIL, prior $PRIOR_SINCE to $PRIOR_UNTIL."
 echo "Output: $OUT_DIR"
 echo ""
 
@@ -128,6 +146,8 @@ echo ""
 pull "$OUT_DIR/lifetime-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --since 2010-01-01 --fields "$FIELDS" || true
 pull "$OUT_DIR/last-30d-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_30d  --fields "$FIELDS" || true
 pull "$OUT_DIR/last-7d-summary.json"      insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" || true
+pull "$OUT_DIR/recent-7d-summary.json"    insights get --campaign-id "$CAMPAIGN_ID" --since "$RECENT_SINCE" --until "$RECENT_UNTIL" --fields "$FIELDS" || true
+pull "$OUT_DIR/prior-7d-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --since "$PRIOR_SINCE" --until "$PRIOR_UNTIL" --fields "$FIELDS" || true
 pull "$OUT_DIR/mtd-summary.json"          insights get --campaign-id "$CAMPAIGN_ID" --date-preset this_month --fields "$FIELDS" || true
 pull "$OUT_DIR/last-7d-by-platform.json"  insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" --breakdown publisher_platform || true
 
@@ -140,11 +160,14 @@ if [[ "$ADS_LEN" -gt 0 ]]; then
     safe_name="$(echo "$ad_name" | tr ' ' '_' | tr -cd '[:alnum:]_-')"
     pull "$OUT_DIR/per-ad/${safe_name}-last-7d.json" \
       insights get --ad-id "$ad_id" --date-preset last_7d --fields "$FIELDS" || true
+    pull "$OUT_DIR/per-ad/${safe_name}-recent-7d.json" \
+      insights get --ad-id "$ad_id" --since "$RECENT_SINCE" --until "$RECENT_UNTIL" --fields "$FIELDS" || true
   done < <(jq -c '.ads[]' "$STATE_FILE")
 fi
 
 PULLED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 export SNAPSHOT_LABEL="$LABEL" PULLED_AT CAMPAIGN_ID OUT_DIR
+export RECENT_SINCE RECENT_UNTIL PRIOR_SINCE PRIOR_UNTIL
 python3 - "$OUT_DIR/manifest.json" "${MANIFEST_ROWS[@]}" << 'PY'
 import json
 import os
@@ -155,7 +178,9 @@ for item in sys.argv[2:]:
     rows.append({"file": name, "result": result})
 doc = {
     "snapshot_label": os.environ["SNAPSHOT_LABEL"],
-    "note": "snapshot_label is the folder name. Presets are lifetime, last_30d, last_7d, and this_month.",
+    "note": "snapshot_label is the folder name. Presets are lifetime, last_30d, last_7d, and this_month. recent-7d and prior-7d are calendar windows ending the day before snapshot_label.",
+    "recent_7d": {"since": os.environ["RECENT_SINCE"], "until": os.environ["RECENT_UNTIL"]},
+    "prior_7d": {"since": os.environ["PRIOR_SINCE"], "until": os.environ["PRIOR_UNTIL"]},
     "pulled_at": os.environ["PULLED_AT"],
     "campaign_id": os.environ["CAMPAIGN_ID"],
     "files": rows,

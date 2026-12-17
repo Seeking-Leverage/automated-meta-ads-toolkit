@@ -75,7 +75,7 @@ Insights return `actions` and `cost_per_action_type` as arrays. Multiple entries
 | Landing page views | `landing_page_view` | |
 | Custom pixel events | `offsite_conversion.fb_pixel_custom` | Maps to your `--custom-event-type` at ad set creation |
 
-**Use `goals.md`** to separate:
+**Use `goals.yaml`** for the numbers `bin/report` compares, and `goals.md` for the prose. Separate:
 
 - **Optimization metric** — what Meta learns on (higher volume, directional)
 - **Success metric** — what your business measures (has a dollar target)
@@ -118,7 +118,10 @@ Pull last 7d and record:
 
 ```bash
 ./scripts/pull-insights.sh your-client your-slug
+./bin/report your-client your-slug
 ```
+
+The report prints spend, results, and cost against `success.target_cost`, then the prior 7 days, then the ads ranked by that cost. Frequency at 3 or above, zero spend, and a cost above the target are called out under "Look at".
 
 ### Day 14+: iteration decisions
 
@@ -134,7 +137,7 @@ To add a new creative, create it + a new ad under the same ad set. Do not pause 
 ### End of campaign
 
 1. `./scripts/pull-insights.sh your-client your-slug`
-2. Compare lifetime and last-7d against `goals.md` targets
+2. Run `./bin/report your-client your-slug` and compare lifetime and the last 7 days with the prior 7 days
 3. `./scripts/pause-campaign.sh your-client your-slug`
 
 ---

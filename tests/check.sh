@@ -322,7 +322,9 @@ sof = bytes([
     (w >> 8) & 0xFF, w & 0xFF,
     0x01, 0x01, 0x11, 0x00,
 ])
-Path("$EX_DIR/images/feed-v1.jpg").write_bytes(b"\\xff\\xd8" + sof + b"\\xff\\xd9")
+blob = b"\\xff\\xd8" + sof + b"\\xff\\xd9"
+for name in ("feed-v1.jpg", "feed-v2.jpg", "feed-v3.jpg"):
+    Path("$EX_DIR/images").joinpath(name).write_bytes(blob)
 PY
 : > "$FAKE/uv.log"
 set +e
@@ -330,7 +332,7 @@ out="$("$CHECK" "$CLIENT" "$EX_SLUG" 2>&1)"
 code=$?
 set -e
 if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out" && grep -q 'validate_only' "$FAKE/uv.log"; then
-  echo "PASS shipped example spec passes the check once the image and .env exist"
+  echo "PASS shipped example spec passes the check once the images and .env exist"
 else
   echo "FAIL shipped example spec (exit $code)"
   echo "$out" | sed 's/^/    /'

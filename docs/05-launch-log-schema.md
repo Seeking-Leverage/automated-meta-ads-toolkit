@@ -15,8 +15,8 @@ The log is append-only JSONL — one JSON object per line.
 | File | Role | Who writes |
 | --- | --- | --- |
 | `campaign.yaml` | Intent — what we want | Human |
-| `state.json` | Outcomes — final IDs | Launch skill (overwrite) |
-| `launch.log` | Launch timeline | Launch skill (append) |
+| `state.json` | Outcomes — final IDs | `scripts/launch-campaign.sh` (overwrite) |
+| `launch.log` | Launch timeline | `scripts/launch-campaign.sh` (append) |
 | `ops.log` | Post-launch operations | Ops skills/scripts (append) |
 
 ## Common fields (every event)

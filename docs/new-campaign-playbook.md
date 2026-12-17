@@ -50,13 +50,19 @@ Run the check yourself first if you want to see the problems before the agent do
 ./bin/check your-client my-campaign-slug
 ```
 
-The skill will:
+The skill shows the plan and waits for one yes, then runs:
 
-1. Run `bin/check` and stop on any problem — zero writes
-2. Show each CLI command and wait for your explicit "go"
-3. Create campaign → ad set → creatives → ads, all **PAUSED** (`--status PAUSED`)
-4. Write IDs to `state.json` with `bin/meta-id`, and events to `launch.log`
-5. Pass UTM params as `--url-tags`. They are not written into `link_url`.
+```bash
+./scripts/launch-campaign.sh --confirm your-client my-campaign-slug
+```
+
+That script:
+
+1. Runs `bin/check` and stops on any problem — zero writes
+2. Creates campaign → ad set → creatives → ads, all **PAUSED** (`--status PAUSED`)
+3. Writes IDs to `state.json` with `bin/meta-id`, and events to `launch.log`
+4. Resumes on a second run. It skips any object that already has an id
+5. Passes UTM params as `--url-tags`. They are not written into `link_url`.
 
 ## Step 5: Review before activating
 
@@ -70,9 +76,10 @@ After 24–48 hours of runtime:
 
 ```bash
 ./scripts/pull-insights.sh your-client my-campaign-slug
+./bin/report your-client my-campaign-slug
 ```
 
-See **[03-performance-analysis.md](03-performance-analysis.md)** for monitoring cadence and how to read results against `clients/<client>/goals.md`.
+See **[03-performance-analysis.md](03-performance-analysis.md)** for the monitoring cadence. The numbers live in `clients/<client>/goals.yaml`.
 
 ## Step 7: Pause if needed
 

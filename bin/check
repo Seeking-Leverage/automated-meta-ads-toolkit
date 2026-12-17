@@ -170,10 +170,12 @@ def parse_spec(text: str) -> dict:
             rest = stripped[2:].strip()
             if rest and ":" in rest:
                 key, _, value = rest.partition(":")
-                current[key.strip()] = _take_value(lines, index, indent, value.strip())
-                if value.strip() in {"|", ">", "|-", ">-", "|+", ">+"}:
-                    index = _skip_block(lines, index, indent)
+                value = value.strip()
+                if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+                    text, index = _read_block_text(lines, index, indent)
+                    current[key.strip()] = text
                     continue
+                current[key.strip()] = _take_value(lines, index, indent, value)
             index += 1
             continue
         if current is None or ":" not in stripped:
@@ -183,8 +185,8 @@ def parse_spec(text: str) -> dict:
         key = key.strip()
         value = value.strip()
         if value in {"|", ">", "|-", ">-", "|+", ">+"}:
-            current[key] = ""
-            index = _skip_block(lines, index, indent)
+            text, index = _read_block_text(lines, index, indent)
+            current[key] = text
             continue
         if value == "":
             items, index = _read_block_list(lines, index, indent)
@@ -201,18 +203,36 @@ def _take_value(lines, index, indent, value):
     return parse_scalar(value)
 
 
-def _skip_block(lines, index, key_indent) -> int:
+def _read_block_text(lines, index, key_indent) -> tuple[str, int]:
+    """Keep a YAML block scalar. The old skip dropped creative body text."""
     index += 1
+    rows: list[str] = []
     while index < len(lines):
         raw = lines[index]
         if not raw.strip():
+            rows.append("")
             index += 1
             continue
         indent = len(raw) - len(raw.lstrip(" "))
         if indent <= key_indent:
             break
+        rows.append(raw)
         index += 1
-    return index
+    while rows and not rows[-1].strip():
+        rows.pop()
+    if not rows:
+        return "", index
+    non_empty = [row for row in rows if row.strip()]
+    base = min(len(row) - len(row.lstrip(" ")) for row in non_empty)
+    pieces = []
+    for row in rows:
+        if not row.strip():
+            pieces.append("")
+        elif len(row) >= base:
+            pieces.append(row[base:])
+        else:
+            pieces.append(row.lstrip(" "))
+    return "\n".join(pieces).strip("\n"), index
 
 
 def _read_block_list(lines, index, key_indent):

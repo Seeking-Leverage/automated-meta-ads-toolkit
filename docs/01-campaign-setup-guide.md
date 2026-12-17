@@ -1,6 +1,6 @@
 # Campaign Setup Guide (Manual CLI)
 
-Manual step-by-step for creating a campaign via the CLI. For the automated path, use the `launch-meta-campaign` skill and [new-campaign-playbook.md](new-campaign-playbook.md).
+Manual step-by-step for creating a campaign via the CLI. The usual path is `./scripts/launch-campaign.sh --confirm <client> <slug>`, which stays paused. This page is the same chain, one command at a time. See also the `launch-meta-campaign` skill and [new-campaign-playbook.md](new-campaign-playbook.md).
 
 This produces a fully built campaign (campaign → ad set → creative → ad) in **PAUSED** status.
 
@@ -73,7 +73,7 @@ meta your-client -o json --no-input ads --ad-account-id act_XXXXXXXX \
   creative create \
   --name "Your Creative Name" \
   --page-id YOUR_PAGE_ID \
-  --image ./clients/your-client/campaigns/my-slug/images/your-image.jpg \
+  --image "/absolute/path/to/repo/clients/your-client/campaigns/my-slug/images/your-image.jpg" \
   --body "Your primary ad text here" \
   --title "Your headline here" \
   --link-url "https://yourwebsite.com/landing-page" \

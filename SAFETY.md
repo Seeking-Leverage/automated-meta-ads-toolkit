@@ -36,6 +36,8 @@ Every create has to include `--status PAUSED`. If it does not, `bin/meta` refuse
 
 `bin/check` runs before the first write. It creates nothing. When the local rules pass, it asks Meta to validate the campaign with `--execution-options validate_only`, which returns without creating the campaign.
 
+`scripts/launch-campaign.sh --confirm` is the write path. It runs that check, then creates the campaign, the ad set, the creatives, and the ads. Every create is paused. It does not start a campaign and it does not pause one. `scripts/doctor.sh` and `bin/report` only read.
+
 ## A person starts a campaign
 
 Nothing in this repo can set a campaign, ad set, or ad to `ACTIVE`. `bin/meta` refuses `--status ACTIVE`.
