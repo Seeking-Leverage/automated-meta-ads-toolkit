@@ -117,6 +117,12 @@ Pull last 7d and record:
 | Frequency | | Above 3.0 → consider new creative |
 
 ```bash
+./scripts/week.sh your-client
+```
+
+That pulls every launched campaign and writes `insights/<date>/readout.md` for each one. One campaign is the same note:
+
+```bash
 ./scripts/pull-insights.sh your-client your-slug
 ./bin/report your-client your-slug
 ```
@@ -132,12 +138,18 @@ The report prints spend, results, and cost against `success.target_cost`, then t
 | Cost per success metric rising | Algorithm may be exhausting audience |
 | Performance stable or improving | Stay the course |
 
-To add a new creative, create it + a new ad under the same ad set. Do not pause the original unless clearly underperforming.
+To add a new creative, add it and a matching ad to `campaign.yaml`, then run:
+
+```bash
+./scripts/launch-campaign.sh --confirm your-client your-slug
+```
+
+That creates only the new paused ad. The ones already in `state.json` are left as they are. Do not pause the original unless it is clearly underperforming, and do that yourself.
 
 ### End of campaign
 
-1. `./scripts/pull-insights.sh your-client your-slug`
-2. Run `./bin/report your-client your-slug` and compare lifetime and the last 7 days with the prior 7 days
+1. `./scripts/week.sh your-client`
+2. Read each `insights/<date>/readout.md` and compare lifetime and the last 7 days with the prior 7 days
 3. `./scripts/pause-campaign.sh your-client your-slug`
 
 ---

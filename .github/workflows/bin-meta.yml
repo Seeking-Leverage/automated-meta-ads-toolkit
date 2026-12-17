@@ -26,6 +26,8 @@ jobs:
         run: bash tests/check.sh
       - name: Test goal readout
         run: bash tests/report.sh
+      - name: Test client week
+        run: bash tests/week.sh
       - name: Test client doctor
         run: bash tests/doctor.sh
       - name: Test paused launch script

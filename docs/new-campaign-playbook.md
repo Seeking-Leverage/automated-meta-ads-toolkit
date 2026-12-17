@@ -75,9 +75,10 @@ Do not activate until pixel, UTMs, budget, and creative preview all pass.
 After 24–48 hours of runtime:
 
 ```bash
-./scripts/pull-insights.sh your-client my-campaign-slug
-./bin/report your-client my-campaign-slug
+./scripts/week.sh your-client
 ```
+
+One campaign is `./bin/report your-client my-campaign-slug` after `./scripts/pull-insights.sh`. The note is also saved at `insights/<date>/readout.md`. To add a creative later, add it to `campaign.yaml` and run `./scripts/launch-campaign.sh --confirm` again.
 
 See **[03-performance-analysis.md](03-performance-analysis.md)** for the monitoring cadence. The numbers live in `clients/<client>/goals.yaml`.
 

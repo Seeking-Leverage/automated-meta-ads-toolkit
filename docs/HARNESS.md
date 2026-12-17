@@ -31,7 +31,7 @@ automated-meta-ads-toolkit/              ← this repo
 │           ├── ops.log                  ← post-launch timeline (JSONL)
 │           ├── images/ videos/ insights/
 ├── docs/                                ← guides and schemas
-├── scripts/                             ← doctor, launch, pause, pull-insights
+├── scripts/                             ← doctor, launch, week, pause, pull-insights
 └── .claude/
     ├── skills/                          ← scaffold + launch skills
     └── rules/meta-ads.md                ← agent invocation rules

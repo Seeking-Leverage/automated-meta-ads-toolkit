@@ -54,6 +54,8 @@ meta your-client -o json --no-input ads --ad-account-id act_XXX ad update AD_ID 
   --creative-id NEW_CREATIVE_ID
 ```
 
+To add another ad under the same ad set after launch, add the creative and the ad to `campaign.yaml` and run `./scripts/launch-campaign.sh --confirm <client> <slug>`. Objects already in `state.json` are left as they are. The new ad is created paused.
+
 ---
 
 ## Step 2: Verify pixel on destination URL
