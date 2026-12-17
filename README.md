@@ -64,7 +64,7 @@ uv run meta --version
 ```bash
 git clone https://github.com/Seeking-Leverage/automated-meta-ads-toolkit.git
 cd automated-meta-ads-toolkit
-chmod +x bin/meta bin/check bin/migrate-specs bin/meta-id
+chmod +x bin/meta bin/check bin/report bin/migrate-specs bin/meta-id scripts/doctor.sh scripts/launch-campaign.sh
 export PATH="$PWD/bin:$PATH"
 ```
 
@@ -81,16 +81,17 @@ Edit `clients/acme-co/.env`. Put the token in `META_ADS_ACCESS_TOKEN` and the ad
 
 A 1Password reference works in place of the token: `META_ADS_ACCESS_TOKEN=op://Vault/item/field`.
 
-Check the token:
+Check the client before anything else. This is read-only.
 
 ```bash
-meta acme-co auth status
-meta acme-co -o json --no-input ads campaign list
+./scripts/doctor.sh acme-co
 ```
+
+It reports whether the token works, the ad account is visible, the page and pixel are assigned, both ceilings are set, and the CLI is meta-ads 1.3.1.
 
 ### 4. Run the check
 
-The example campaign is `clients/acme-co/campaigns/example-traffic-jul26/`. Open `campaign.yaml` and replace the placeholder copy, link, and page id. Add a jpg or png at `images/feed-v1.jpg`. It must be at least 1080×1080 and between 4:5 and 1.91:1 (a square feed image is fine). Story (9:16) images are not supported in this version.
+The example campaign is `clients/acme-co/campaigns/example-traffic-jul26/`. Open `campaign.yaml` and replace the placeholder copy, link, and page id. Add a jpg or png for each creative (`images/feed-v1.jpg`, `feed-v2.jpg`, `feed-v3.jpg`). Each must be at least 1080×1080 and between 4:5 and 1.91:1 (a square feed image is fine). Story (9:16) images are not supported in this version.
 
 ```bash
 ./bin/check acme-co example-traffic-jul26
@@ -115,9 +116,16 @@ With an agent that can read `.claude/skills/`:
 /launch-meta-campaign acme-co example-traffic-jul26
 ```
 
-The agent runs `bin/check` first and stops if it fails. Every create is `--status PAUSED`. You confirm each write. IDs are saved in `state.json`.
+The agent shows the plan and waits for one yes. It then runs `scripts/launch-campaign.sh --confirm`, which runs `bin/check` and creates the campaign, the ad set, and the ads. Every object is `--status PAUSED`. IDs are saved in `state.json`. A second run continues from that file.
 
-Or create the four objects yourself. Every create needs `--status PAUSED`. Read the new id with `bin/meta-id` instead of parsing JSON by hand. The full commands are in [docs/01-campaign-setup-guide.md](docs/01-campaign-setup-guide.md).
+Or run the script yourself:
+
+```bash
+./scripts/launch-campaign.sh --dry-run acme-co example-traffic-jul26
+./scripts/launch-campaign.sh --confirm acme-co example-traffic-jul26
+```
+
+The manual commands are in [docs/01-campaign-setup-guide.md](docs/01-campaign-setup-guide.md). Every create needs `--status PAUSED`. Read a new id with `bin/meta-id`.
 
 ### 6. Start it in Ads Manager
 
@@ -128,6 +136,15 @@ To pause later, run this yourself in your own terminal and type the campaign nam
 ```bash
 ./scripts/pause-campaign.sh acme-co example-traffic-jul26
 ```
+
+After it has been running, pull a snapshot and read it against the goal:
+
+```bash
+./scripts/pull-insights.sh acme-co example-traffic-jul26
+./bin/report acme-co example-traffic-jul26
+```
+
+`goals.yaml` holds the success event and the dollar target. The report prints spend, results, cost against that target, the prior 7 days, and the ads ranked by that cost.
 
 ## How money is capped
 
@@ -146,11 +163,15 @@ Listing campaigns and pulling insights are not money writes, so they still run. 
 
 ```
 bin/meta                 # wrapper: credentials, ceiling, paused creates
-bin/check                # preflight, creates nothing
+bin/check                # campaign preflight, creates nothing
+bin/report               # goal readout from a saved snapshot
 bin/migrate-specs        # uppercase old enums
 bin/meta-id              # print the new object id
 clients/example-client/  # placeholders only
 clients/<client>/.env    # token and ceilings (gitignored)
+clients/<client>/goals.yaml
+scripts/doctor.sh        # client preflight, read-only
+scripts/launch-campaign.sh
 scripts/pause-campaign.sh
 SAFETY.md
 ```
@@ -173,7 +194,10 @@ Real client folders, `.env`, `state.json`, insight pulls, and logs are gitignore
 ## Scripts
 
 ```bash
+./scripts/doctor.sh <client>
 ./bin/check <client> <slug>
+./scripts/launch-campaign.sh --confirm <client> <slug>
+./bin/report <client> <slug>
 ./scripts/pause-campaign.sh <client> <slug>    # you, at a terminal
 ./scripts/pull-insights.sh <client> <slug>
 ```

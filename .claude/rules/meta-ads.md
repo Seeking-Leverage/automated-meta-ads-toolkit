@@ -41,9 +41,10 @@ meta acme-co --ad-account-id act_XXX ads campaign list
 
 ## Agent invocation rules
 
-- **Reads** (list, get, insights, validate): run freely
-- **Writes** (create, update): show the exact command, wait for explicit user "go" or "yes", then run. Every write. No batching.
-- **Run `bin/check <client> <slug>` before the first write.** If it fails, stop. It creates nothing.
+- **Reads** (list, get, insights, validate, `bin/report`, `scripts/doctor.sh`): run freely
+- **Launch** is one yes, then `scripts/launch-campaign.sh --confirm <client> <slug>`. The script runs `bin/check` and creates every missing object paused. Do not build that chain by hand.
+- **Other writes** (update): show the exact command, wait for explicit user "go" or "yes", then run.
+- **Run `bin/check <client> <slug>` before a write the launch script is not doing.** If it fails, stop. It creates nothing.
 - **All creates pass `--status PAUSED`.** `bin/meta` refuses a create that does not.
 - **Agents never start or pause a campaign.** They may recommend it. Do not pass `--status ACTIVE`. Do not run `scripts/pause-campaign.sh`. The person starts a campaign in Ads Manager, and pauses it from their own terminal or in Ads Manager.
 - **Never use `--force`**

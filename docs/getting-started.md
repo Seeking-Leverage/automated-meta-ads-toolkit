@@ -191,7 +191,7 @@ An unlaunched example is already in the repo:
 ```
 clients/example-client/campaigns/example-traffic-jul26/
 ├── campaign.yaml    ← edit IDs, copy, budget
-├── images/          ← add feed-v1.jpg (1080×1080+)
+├── images/          ← add feed-v1.jpg, feed-v2.jpg, feed-v3.jpg (1080×1080+)
 └── README.md        ← customization guide
 ```
 
@@ -244,10 +244,13 @@ See [clients/README.md](../clients/README.md) for details.
 | List campaigns | `meta <client> -o json --no-input ads campaign list` |
 | Scaffold campaign | `/scaffold-meta-campaign <client> <slug>` |
 | Launch campaign | `/launch-meta-campaign <client> <slug>` |
+| Check a client | `./scripts/doctor.sh <client>` |
 | Check a spec | `./bin/check <client> <slug>` |
+| Launch paused | `./scripts/launch-campaign.sh --confirm <client> <slug>` |
 | Pause campaign | `./scripts/pause-campaign.sh <client> <slug>` |
-| Start a campaign | In Ads Manager, after `./bin/check` passes and the launch is paused |
+| Start a campaign | In Ads Manager, after the launch is paused |
 | Pull insights | `./scripts/pull-insights.sh <client> <slug>` |
+| Read them against the goal | `./bin/report <client> <slug>` |
 | Review before activating | [02-review-and-launch.md](02-review-and-launch.md) |
 | Monitor performance | [03-performance-analysis.md](03-performance-analysis.md) |
 | Campaign YAML schema | [04-campaign-spec-schema.md](04-campaign-spec-schema.md) |

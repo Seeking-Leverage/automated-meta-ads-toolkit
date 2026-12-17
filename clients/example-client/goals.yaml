@@ -1,0 +1,15 @@
+# bin/report reads this file. A campaign can override it with campaigns/<slug>/goals.yaml.
+# action_type is the insights name (landing_page_view), not the CLI enum (LANDING_PAGE_VIEWS).
+# target_cost is dollars, the same unit as insights spend. Budgets in campaign.yaml stay in cents.
+#
+# This example campaign optimizes on landing page views. The success target is the cost of that visit.
+# Link clicks are the higher-volume signal beside it. A lead or purchase campaign should put
+# lead or purchase on success, and leave Meta's event on optimization.
+
+success:
+  name: Cost per landing page view
+  action_type: landing_page_view
+  target_cost: 2.50
+optimization:
+  name: Link click
+  action_type: link_click

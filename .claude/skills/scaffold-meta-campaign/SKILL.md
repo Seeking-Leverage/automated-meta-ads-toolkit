@@ -43,7 +43,7 @@ Validate slug: `^[a-z0-9][a-z0-9-]*$`. Reject if `clients/<client>/campaigns/<sl
 
 5. **Report to the user:**
    - Path to `campaign.yaml`
-   - Path to drop creative: `clients/<client>/campaigns/<slug>/images/feed-v1.jpg`
+   - Paths to drop creatives: `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/feed-v3.jpg`
    - Next steps: edit copy, add image, run `/launch-meta-campaign <client> <slug>`
 
 ## Template — `campaign.yaml`
@@ -75,10 +75,30 @@ creatives:
     title: "<HEADLINE — ~40 chars>"
     link_url: https://yourdomain.com/landing-page
     cta: LEARN_MORE
+  - name: "Feed_V2"
+    image: images/feed-v2.jpg
+    page_id: "<FROM_CLIENT_ENV_OR_YOUR_PAGE_ID>"
+    body: |
+      <SECOND PRIMARY TEXT>
+    title: "<SECOND HEADLINE>"
+    link_url: https://yourdomain.com/landing-page
+    cta: LEARN_MORE
+  - name: "Feed_V3"
+    image: images/feed-v3.jpg
+    page_id: "<FROM_CLIENT_ENV_OR_YOUR_PAGE_ID>"
+    body: |
+      <THIRD PRIMARY TEXT>
+    title: "<THIRD HEADLINE>"
+    link_url: https://yourdomain.com/landing-page
+    cta: LEARN_MORE
 
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"
+  - name: "Ad_V2"
+    creative_ref: "Feed_V2"
+  - name: "Ad_V3"
+    creative_ref: "Feed_V3"
 
 # UTM params are passed as --url-tags by launch-meta-campaign — do not add them here.
 ```
@@ -91,7 +111,7 @@ The template uses `YYYYMMDD_Client_Purpose_Geo_MonthYear` as an **example** conv
 
 Tell the user, in order:
 
-1. Drop a 1080×1080+ image at `clients/<client>/campaigns/<slug>/images/feed-v1.jpg` (between 4:5 and 1.91:1; not 9:16)
+1. Drop 1080×1080+ images at `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/feed-v3.jpg` (between 4:5 and 1.91:1; not 9:16)
 2. Edit `campaign.yaml`: replace placeholders, adjust budget, verify IDs
 3. Run `./bin/check <client> <slug>` and fix every line it prints
 4. Run `/launch-meta-campaign <client> <slug>`

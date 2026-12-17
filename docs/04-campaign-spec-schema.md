@@ -90,7 +90,7 @@ ads:
 
 ## Tracking params (`--url-tags`)
 
-The launch skill passes standard UTM params on creative create as `--url-tags`. Do not put them in `link_url`.
+`scripts/launch-campaign.sh` passes standard UTM params on creative create as `--url-tags`. Do not put them in `link_url`.
 
 ```
 utm_source=facebook
@@ -144,7 +144,21 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 }
 ```
 
-**Resumability:** if a step already has an `id` in `state.json`, the launch skill skips it.
+**Resumability:** if a step already has an `id` in `state.json`, `scripts/launch-campaign.sh` skips it.
+
+## Goals
+
+`bin/report` reads `campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `goals.md` stays the prose.
+
+```yaml
+success:
+  name: Cost per landing page view
+  action_type: landing_page_view   # insights name, not LANDING_PAGE_VIEWS
+  target_cost: 2.50                 # dollars, same unit as insights spend
+optimization:
+  name: Link click
+  action_type: link_click
+```
 
 ---
 

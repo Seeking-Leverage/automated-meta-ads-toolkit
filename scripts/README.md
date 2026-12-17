@@ -6,7 +6,9 @@ Requires `bin/meta` on PATH or run from repo root (scripts resolve paths automat
 
 ## Check before a write
 
-`bin/check` is the preflight the launch skill runs. It creates nothing.
+`scripts/doctor.sh <client>` checks the client: token, ad account, page, pixel, both ceilings, and meta-ads 1.3.1. It creates nothing. `--offline` skips the live reads.
+
+`bin/check` is the campaign preflight. It creates nothing.
 
 ```bash
 ./bin/check acme-co summer-sale-jul26
@@ -19,6 +21,15 @@ Requires `bin/meta` on PATH or run from repo root (scripts resolve paths automat
 ```
 
 There is no script that sets a campaign to ACTIVE. Start it in Ads Manager. See [SAFETY.md](../SAFETY.md).
+
+## launch-campaign.sh
+
+Creates the campaign, one ad set, the creatives, and the ads from `campaign.yaml`. Everything is paused. `--confirm` runs `bin/check` first and resumes from `state.json`. `--dry-run` prints the commands and does not call Meta.
+
+```bash
+./scripts/launch-campaign.sh --dry-run acme-co summer-sale-jul26
+./scripts/launch-campaign.sh --confirm acme-co summer-sale-jul26
+```
 
 ## graph.sh
 
@@ -43,7 +54,13 @@ A person runs this from their own terminal. It asks them to type the campaign na
 
 ## pull-insights.sh
 
-Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`.
+Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`. It also saves `recent-7d` and `prior-7d`: the seven calendar days ending the day before the folder date, and the seven days before that. `bin/report` compares those two windows.
+
+```bash
+./bin/report acme-co summer-sale-jul26
+```
+
+The report reads `clients/<client>/campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `target_cost` is dollars. `action_type` is the insights name, such as `landing_page_view`.
 
 ```bash
 ./scripts/pull-insights.sh acme-co summer-sale-jul26
@@ -55,6 +72,7 @@ Outputs:
 - `lifetime-summary.json` (`--since 2010-01-01`; the CLI has no `maximum` date preset)
 - `last-30d-summary.json`
 - `last-7d-summary.json`
+- `recent-7d-summary.json` and `prior-7d-summary.json` (calendar weeks for `bin/report`)
 - `mtd-summary.json`
 - `last-7d-by-platform.json`
-- `per-ad/<ad-name>-last-7d.json` (one per ad in state.json)
+- `per-ad/<ad-name>-last-7d.json` and `per-ad/<ad-name>-recent-7d.json`

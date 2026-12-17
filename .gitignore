@@ -13,6 +13,8 @@ Thumbs.db
 *.swp
 *.swo
 *~
+__pycache__/
+*.pyc
 
 # Real client folders stay on your machine.
 # The only client folder in git is clients/example-client/.

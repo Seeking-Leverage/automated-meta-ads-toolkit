@@ -186,13 +186,19 @@ check "validate rejects tiny image" 1 "$REPO/scripts/validate-campaign.sh" harne
 check "validate rejects traversal" 2 "$REPO/scripts/validate-campaign.sh" "../x" sample
 
 check "insights rejects path label" 2 "$REPO/scripts/pull-insights.sh" harnessfix sample "../evil"
+check "insights rejects impossible date" 2 "$REPO/scripts/pull-insights.sh" harnessfix sample 2026-02-31
 : > "$LOG"
 check "insights snapshot" 0 "$REPO/scripts/pull-insights.sh" harnessfix sample 2026-07-02
 SNAP="$ROOT/campaigns/sample/insights/2026-07-02"
 if python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$SNAP/lifetime-summary.json" \
   && grep -q '"spend": "1"' "$SNAP/lifetime-summary.json" \
   && [[ -f "$SNAP/manifest.json" ]] \
-  && [[ -f "$SNAP/per-ad/Ad_One-last-7d.json" ]]; then
+  && [[ -f "$SNAP/per-ad/Ad_One-last-7d.json" ]] \
+  && [[ -f "$SNAP/recent-7d-summary.json" ]] \
+  && [[ -f "$SNAP/prior-7d-summary.json" ]] \
+  && [[ -f "$SNAP/per-ad/Ad_One-recent-7d.json" ]] \
+  && grep -q -- '--since 2026-06-25' "$LOG" \
+  && grep -q -- '--until 2026-06-24' "$LOG"; then
   echo "PASS insights JSON ignores the warning preamble"
 else
   echo "FAIL insights output"
