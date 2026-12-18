@@ -23,7 +23,7 @@ Keep the optimization metric and the success metric separate. Meta learns on the
 ./bin/report your-client your-slug
 ```
 
-`pull-insights.sh` saves `recent-7d`, `prior-7d`, and `decision-7d`. The decision window ends four days before the snapshot date, so the last 72 hours are left out. Conversions in those 72 hours are still arriving.
+`pull-insights.sh` saves `recent-7d`, `prior-7d`, and `decision-summary`. The decision file is spend to date through four days before the snapshot, so the last 72 hours stay out of the keep or cut call. Those 72 hours are the three calendar days ending yesterday. Conversions in that window are still arriving.
 
 If Ads Manager shows first-time impression ratio, save it as `insights/<date>/ftir.json`:
 
@@ -49,11 +49,13 @@ Break-even ROAS is `1 / gross_margin`. A 60% margin breaks even at 1.67.
 
 Judge a test ad set once it has spent **3x target CPA**. Ignore the most recent 72 hours.
 
-| Results in the decision window | Call |
+| Results after 3x target CPA, last 72 hours excluded | Call |
 | --- | --- |
 | 3 or more | **KEEP -> PROMOTE TO SCALING**. Move the winning Post ID into Scaling. |
-| 2 | **EXTEND +1x CPA**. Let it spend one more target CPA, then judge again. |
+| 2 | **EXTEND +1x CPA**. Let it spend one more target CPA, then judge again. After that extra spend, 3 or more results keep it. Fewer results cut it. |
 | 0 or 1 | **CUT**. A person may pause it. |
+
+This call is for a sandbox test. A Scaling campaign is already the winner set. A top-of-funnel campaign is judged on FTIR.
 
 `target_cpa` in `goals.yaml` is the hurdle. If it is omitted, `success.target_cost` is used.
 
@@ -84,7 +86,7 @@ Run this once a week. Queue at most one or two changes.
 
 1. Read blended health: MER, blended CAC, and any holdout. If the business is off, do not "fix" it with platform ROAS.
 2. Check spend pacing against the planned budget.
-3. Drop the last 72 hours. Use the decision window.
+3. Drop the last 72 hours. Use spend to date through the decision date.
 4. Apply the 3x CPA keep or cut rule to each test ad set.
 5. Promote winning Post IDs into Scaling. Launch them paused. A person starts them.
 6. Check FTIR. The floor is 60% unless `ftir_floor` says otherwise. If FTIR is low, add prospecting before raising budget.
@@ -95,7 +97,7 @@ Run this once a week. Queue at most one or two changes.
 
 ## What the report prints
 
-Spend, results, and cost against the target. The prior week. The decision window. The keep or cut call. LPV/click against 80%. FTIR when the snapshot has it. Blended MER when `blended_revenue` and `blended_spend` are set. For `mode: b2b`, raw leads and cost per qualified lead.
+Spend, results, and cost against the target. The prior week. Spend to date with the last 72 hours left out. The keep or cut call. LPV/click against 80%. FTIR when the snapshot has it. Blended MER when `blended_revenue` and `blended_spend` are set. For `mode: b2b`, raw leads and cost per qualified lead.
 
 ## Related
 

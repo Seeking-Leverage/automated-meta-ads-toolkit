@@ -6,8 +6,9 @@
 # month-to-date, and a last-7-days platform breakdown, plus per-ad last 7 days.
 # recent-7d and prior-7d are calendar weeks ending the day before the folder
 # date, so bin/report can compare this week with the week before.
-# decision-7d ends four days before the folder date, which drops the last
-# 72 hours so conversion lag is not judged.
+# decision-summary runs from the start of the campaign through four days
+# before the folder date, which drops the last 72 hours so conversion lag
+# is not judged. Keep and cut use spend to date, not a single week.
 #
 # Usage:
 #   pull-insights.sh <client> <slug> [YYYY-MM-DD]
@@ -144,7 +145,7 @@ read -r RECENT_SINCE RECENT_UNTIL PRIOR_SINCE PRIOR_UNTIL DECISION_SINCE DECISIO
 echo "Client: $CLIENT | Slug: $SLUG | Campaign: $CAMPAIGN_ID | Snapshot: $LABEL"
 echo "The folder name is when this snapshot was saved. It does not change the date presets."
 echo "Readout windows: recent $RECENT_SINCE to $RECENT_UNTIL, prior $PRIOR_SINCE to $PRIOR_UNTIL."
-echo "Decision window (last 72 hours excluded): $DECISION_SINCE to $DECISION_UNTIL. Lag window: $LAG_SINCE to $LAG_UNTIL."
+echo "Decision spend through $DECISION_UNTIL (last 72 hours excluded). Lag window: $LAG_SINCE to $LAG_UNTIL."
 echo "Output: $OUT_DIR"
 echo ""
 
@@ -155,7 +156,7 @@ pull "$OUT_DIR/last-30d-summary.json"     insights get --campaign-id "$CAMPAIGN_
 pull "$OUT_DIR/last-7d-summary.json"      insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" || true
 pull "$OUT_DIR/recent-7d-summary.json"    insights get --campaign-id "$CAMPAIGN_ID" --since "$RECENT_SINCE" --until "$RECENT_UNTIL" --fields "$FIELDS" || true
 pull "$OUT_DIR/prior-7d-summary.json"     insights get --campaign-id "$CAMPAIGN_ID" --since "$PRIOR_SINCE" --until "$PRIOR_UNTIL" --fields "$FIELDS" || true
-pull "$OUT_DIR/decision-7d-summary.json"  insights get --campaign-id "$CAMPAIGN_ID" --since "$DECISION_SINCE" --until "$DECISION_UNTIL" --fields "$FIELDS" || true
+pull "$OUT_DIR/decision-summary.json"    insights get --campaign-id "$CAMPAIGN_ID" --since 2010-01-01 --until "$DECISION_UNTIL" --fields "$FIELDS" || true
 pull "$OUT_DIR/lag-72h-summary.json"      insights get --campaign-id "$CAMPAIGN_ID" --since "$LAG_SINCE" --until "$LAG_UNTIL" --fields "$FIELDS" || true
 pull "$OUT_DIR/mtd-summary.json"          insights get --campaign-id "$CAMPAIGN_ID" --date-preset this_month --fields "$FIELDS" || true
 pull "$OUT_DIR/last-7d-by-platform.json"  insights get --campaign-id "$CAMPAIGN_ID" --date-preset last_7d   --fields "$FIELDS" --breakdown publisher_platform || true
@@ -171,8 +172,8 @@ if [[ "$ADS_LEN" -gt 0 ]]; then
       insights get --ad-id "$ad_id" --date-preset last_7d --fields "$FIELDS" || true
     pull "$OUT_DIR/per-ad/${safe_name}-recent-7d.json" \
       insights get --ad-id "$ad_id" --since "$RECENT_SINCE" --until "$RECENT_UNTIL" --fields "$FIELDS" || true
-    pull "$OUT_DIR/per-ad/${safe_name}-decision-7d.json" \
-      insights get --ad-id "$ad_id" --since "$DECISION_SINCE" --until "$DECISION_UNTIL" --fields "$FIELDS" || true
+    pull "$OUT_DIR/per-ad/${safe_name}-decision.json" \
+      insights get --ad-id "$ad_id" --since 2010-01-01 --until "$DECISION_UNTIL" --fields "$FIELDS" || true
   done < <(jq -c '.ads[]' "$STATE_FILE")
 fi
 
@@ -190,10 +191,10 @@ for item in sys.argv[2:]:
     rows.append({"file": name, "result": result})
 doc = {
     "snapshot_label": os.environ["SNAPSHOT_LABEL"],
-    "note": "snapshot_label is the folder name. Presets are lifetime, last_30d, last_7d, and this_month. recent-7d and prior-7d are calendar windows ending the day before snapshot_label. decision-7d drops the last 72 hours.",
+    "note": "snapshot_label is the folder name. Presets are lifetime, last_30d, last_7d, and this_month. recent-7d and prior-7d are calendar windows ending the day before snapshot_label. decision-summary is spend to date through four days before snapshot_label.",
     "recent_7d": {"since": os.environ["RECENT_SINCE"], "until": os.environ["RECENT_UNTIL"]},
     "prior_7d": {"since": os.environ["PRIOR_SINCE"], "until": os.environ["PRIOR_UNTIL"]},
-    "decision_7d": {"since": os.environ["DECISION_SINCE"], "until": os.environ["DECISION_UNTIL"]},
+    "decision": {"since": "2010-01-01", "until": os.environ["DECISION_UNTIL"]},
     "lag_72h": {"since": os.environ["LAG_SINCE"], "until": os.environ["LAG_UNTIL"]},
     "pulled_at": os.environ["PULLED_AT"],
     "campaign_id": os.environ["CAMPAIGN_ID"],

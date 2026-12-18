@@ -54,7 +54,7 @@ A person runs this from their own terminal. It asks them to type the campaign na
 
 ## pull-insights.sh
 
-Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`. It also saves `recent-7d` and `prior-7d`: the seven calendar days ending the day before the folder date, and the seven days before that. `decision-7d` ends four days before the folder date, so the last 72 hours stay out of keep and cut calls.
+Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`. It also saves `recent-7d` and `prior-7d`: the seven calendar days ending the day before the folder date, and the seven days before that. `decision-summary` is spend to date through four days before the folder date, so the last 72 hours stay out of keep and cut calls.
 
 ```bash
 ./bin/report acme-co summer-sale-jul26

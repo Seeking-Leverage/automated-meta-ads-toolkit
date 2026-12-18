@@ -196,9 +196,14 @@ if python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$SNAP/lifetime-su
   && [[ -f "$SNAP/per-ad/Ad_One-last-7d.json" ]] \
   && [[ -f "$SNAP/recent-7d-summary.json" ]] \
   && [[ -f "$SNAP/prior-7d-summary.json" ]] \
+  && [[ -f "$SNAP/decision-summary.json" ]] \
+  && [[ -f "$SNAP/lag-72h-summary.json" ]] \
   && [[ -f "$SNAP/per-ad/Ad_One-recent-7d.json" ]] \
+  && [[ -f "$SNAP/per-ad/Ad_One-decision.json" ]] \
   && grep -q -- '--since 2026-06-25' "$LOG" \
-  && grep -q -- '--until 2026-06-24' "$LOG"; then
+  && grep -q -- '--until 2026-06-24' "$LOG" \
+  && grep -q -- '--since 2010-01-01 --until 2026-06-28' "$LOG" \
+  && grep -q -- '--since 2026-06-29 --until 2026-07-01' "$LOG"; then
   echo "PASS insights JSON ignores the warning preamble"
 else
   echo "FAIL insights output"

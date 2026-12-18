@@ -418,6 +418,103 @@ else
   fail=1
 fi
 
+write_spec sandbox-missing-tag "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Sandbox
+  role: sandbox
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  persona: founder
+  angle: speed
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "sandbox needs an offer tag" sandbox-missing-tag "adset.offer"
+
+write_spec scaling-missing-post "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Scaling
+  role: scaling
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Winner
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Winner
+EOF
+)"
+expect_fail "scaling needs a post id" scaling-missing-post "post_id"
+
+write_spec scaling-ready "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Scaling
+  role: scaling
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Winner
+    post_id: "123456789012345_987654321098765"
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Winner
+EOF
+)"
+: > "$FAKE/uv.log"
+set +e
+out="$("$CHECK" "$CLIENT" scaling-ready 2>&1)"
+code=$?
+set -e
+if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out" && grep -q 'validate_only' "$FAKE/uv.log"; then
+  echo "PASS scaling spec with a post id passes the check"
+else
+  echo "FAIL scaling spec (exit $code)"
+  echo "$out" | sed 's/^/    /'
+  fail=1
+fi
+
 echo
 if [[ "$fail" -eq 0 ]]; then
   echo "ALL TESTS PASSED"
