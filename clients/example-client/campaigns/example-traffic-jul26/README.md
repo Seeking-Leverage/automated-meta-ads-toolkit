@@ -7,7 +7,7 @@ This folder shows what a real campaign looks like after scaffolding. It is **not
 | File / folder | Purpose |
 | --- | --- |
 | `campaign.yaml` | Campaign spec — edit before launch |
-| `images/` | Drop 1080×1080+ creatives here (`feed-v1.jpg`, `feed-v2.jpg`, `feed-v3.jpg`) |
+| `images/` | Drop creatives here (`feed-v1.jpg`, `feed-v2.jpg`, `reel-v3.jpg`). Short side at least 1080. 9:16 is allowed. |
 | `insights/` | Performance snapshots land here after `./scripts/pull-insights.sh` |
 
 ## Quick start
@@ -20,10 +20,10 @@ cp clients/your-client/.env.example clients/your-client/.env
 
 # 2. Edit campaign.yaml with your IDs, copy, and budget
 
-# 3. Add a jpg or png for each creative, at least 1080×1080, between 4:5 and 1.91:1
+# 3. Add the creatives. Short side at least 1080. Square, 4:5, and 9:16 are all allowed.
 cp /path/to/one.jpg clients/your-client/campaigns/example-traffic-jul26/images/feed-v1.jpg
 cp /path/to/two.jpg clients/your-client/campaigns/example-traffic-jul26/images/feed-v2.jpg
-cp /path/to/three.jpg clients/your-client/campaigns/example-traffic-jul26/images/feed-v3.jpg
+cp /path/to/reel.jpg clients/your-client/campaigns/example-traffic-jul26/images/reel-v3.jpg
 
 # 4. Check the client, then the spec. Neither creates anything.
 ./scripts/doctor.sh your-client

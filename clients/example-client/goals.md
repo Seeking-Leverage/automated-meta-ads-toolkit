@@ -3,7 +3,7 @@
 Copy this file to `clients/<client>/goals.md` and fill in your client's metrics.
 Use it when analyzing performance — see [docs/03-performance-analysis.md](../../docs/03-performance-analysis.md).
 
-The readout reads `goals.yaml` in this folder, or `campaigns/<slug>/goals.yaml` when that file exists. `action_type` is the insights name (`landing_page_view`), not the CLI enum. `target_cost` is dollars, the same unit as insights spend. The example next to this file is a traffic goal. The table below is the lead-to-purchase shape.
+The readout reads `goals.yaml` in this folder, or `campaigns/<slug>/goals.yaml` when that file exists. `action_type` is the insights name (`landing_page_view`), not the CLI enum. `target_cost` and `target_cpa` are dollars, the same unit as insights spend. `mode: b2b` reports raw leads and cost per qualified lead. The example next to this file is a traffic goal. The table below is the lead-to-purchase shape. Judge the business on MER and blended CAC, not platform ROAS alone.
 
 ## The two-metric discipline
 

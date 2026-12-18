@@ -148,6 +148,15 @@ def meta_argv(client: str, account: str, args: list[str]) -> list[str]:
 
 def creative_argv(check, creative: dict, campaign_dir: Path, env: dict) -> list[str]:
     name = check.as_text(creative.get("name"))
+    story = check.post_story_id(creative)
+    if story:
+        return [
+            "creative", "create",
+            "--name", name,
+            "--object-story-id", story,
+            "--url-tags", URL_TAGS,
+            "--status", "PAUSED",
+        ]
     image = check.as_text(creative.get("image"))
     video = check.as_text(creative.get("video"))
     rel = image or video
@@ -187,6 +196,8 @@ def copy_gaps(check, creatives: list) -> list[str]:
             gaps.append("A creative entry is empty.")
             continue
         name = check.as_text(creative.get("name")) or "(unnamed)"
+        if check.post_story_id(creative):
+            continue
         if not check.as_text(creative.get("body")):
             gaps.append(f"Creative '{name}' has no body text. The launch will not send an empty ad.")
         if not check.as_text(creative.get("title")):

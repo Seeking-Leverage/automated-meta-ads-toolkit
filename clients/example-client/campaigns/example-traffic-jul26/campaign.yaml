@@ -4,24 +4,36 @@
 # Before launching:
 #   1. Copy clients/example-client → clients/your-client and fill in .env
 #   2. Replace all placeholder IDs below (or use values from your .env)
-#   3. Add a jpg or png for each creative (at least 1080×1080, between 4:5 and 1.91:1)
-#   4. Run: ./bin/check your-client example-traffic-jul26
-#   5. Launch paused, then start it yourself in Ads Manager
+#   3. Add a jpg, png, or mp4 for each creative. Short side at least 1080.
+#      Square, 4:5, and 9:16 can sit in the same ad set.
+#   4. Measure the landing page on mobile. Load must be under 3000 ms, and the
+#      page must match the ad.
+#   5. Run: ./bin/check your-client example-traffic-jul26
+#   6. Launch paused, then start it yourself in Ads Manager
 
 ad_account_id: act_XXXXXXXXXXXXXXXXX   # or copy from clients/<client>/.env → META_ADS_ACCOUNT_ID
 
 campaign:
   name: "20260702_Example_Traffic_US_LPV_Test"
+  role: sandbox                       # sandbox | scaling | tof
   objective: OUTCOME_TRAFFIC
-  daily_budget_cents: 5000             # $50/day — lower for smoke tests
+  daily_budget_cents: 5000             # $50/day — lower for smoke tests. Budget is on the campaign (CBO).
 
 adset:
   name: "20260702_Example_Broad_US_V1"
+  persona: "founder"
+  angle: "speed"
+  offer: "trial"
   optimization_goal: LANDING_PAGE_VIEWS
   billing_event: IMPRESSIONS
   countries: [US]
   # pixel_id and custom_event_type (e.g. PURCHASE) are required for OFFSITE_CONVERSIONS.
   # EU/EEA countries also need dsa_beneficiary and dsa_payor.
+
+landing:
+  url: https://yourdomain.com/landing-page
+  mobile_load_ms: 1800                 # mobile measurement, must be under 3000
+  message_match: true                  # page headline and offer match the ad
 
 creatives:
   - name: "Feed_V1"
@@ -40,11 +52,11 @@ creatives:
     title: "Another headline"
     link_url: https://yourdomain.com/landing-page
     cta: LEARN_MORE
-  - name: "Feed_V3"
-    image: images/feed-v3.jpg
+  - name: "Reel_V3"
+    image: images/reel-v3.jpg          # 9:16 is allowed beside the feed images. A video: path works the same way.
     page_id: "123456789012345"
     body: |
-      A third version. Keep one ad set and a handful of ads.
+      A vertical video. Change one of persona, angle, or offer versus the other ads.
     title: "A third headline"
     link_url: https://yourdomain.com/landing-page
     cta: LEARN_MORE
@@ -55,6 +67,7 @@ ads:
   - name: "Ad_V2"
     creative_ref: "Feed_V2"
   - name: "Ad_V3"
-    creative_ref: "Feed_V3"
+    creative_ref: "Reel_V3"
 
 # UTM params are passed as --url-tags by launch-meta-campaign — do not add them here.
+# To promote a winner, make a scaling campaign and set post_id instead of image or video.

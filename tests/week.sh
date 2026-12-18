@@ -89,7 +89,9 @@ ok = (
     and "Alpha Traffic" in alpha
     and "Beta Traffic" in beta
     and "under the $2.50 target" in alpha
-    and "./scripts/launch-campaign.sh --confirm weektest alpha" in alpha
+    and "KEEP -> PROMOTE TO SCALING" in alpha
+    and "Last 72 hours" in alpha
+    and "./scripts/launch-campaign.sh --confirm weektest <scaling-slug>" in alpha
     and "Week saved for 2 campaign(s)." in out
     and not draft.exists()
 )

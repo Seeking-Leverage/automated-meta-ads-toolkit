@@ -28,6 +28,7 @@ ad_account_id: act_XXXXXXXXXXXXXXXXX
 # Required: campaign-level settings
 campaign:
   name: "20260702_Meta_Web_Prospecting_US_Purchase_Broad_Test"
+  role: sandbox              # sandbox | scaling | tof
   objective: OUTCOME_SALES   # uppercase — see enum below
   daily_budget_cents: 5000   # 5000 = $50.00. Mutually exclusive with lifetime_budget_cents.
                              # Must be at or under META_MAX_DAILY_BUDGET_CENTS in the client .env.
@@ -37,6 +38,9 @@ campaign:
 # Required: ad set settings
 adset:
   name: "20260702_Meta_Web_Prospecting_US_Purchase_Broad_Test_V1"
+  persona: "founder"                       # required when role is sandbox
+  angle: "speed"
+  offer: "trial"
   optimization_goal: OFFSITE_CONVERSIONS   # UPPERCASE — see enum below
   billing_event: IMPRESSIONS
   countries: [US]                          # ISO 2-letter codes
@@ -45,10 +49,17 @@ adset:
   # dsa_beneficiary: "Example Inc."        # required when countries include EU/EEA
   # dsa_payor: "Example Inc."
 
-# Required: one or more creatives. Exactly one of image: or video: per creative.
+# Landing preflight. mobile_load_ms is a mobile measurement. Must be under 3000.
+landing:
+  url: "https://yourdomain.com/landing-page"
+  mobile_load_ms: 1800
+  message_match: true
+
+# Required: one or more creatives. Exactly one of image, video, or post_id.
+# Square, 4:5, and 9:16 may share one ad set.
 creatives:
   - name: "Feed_V1"
-    image: images/feed-v1.jpg              # path relative to campaign folder, ≥1080×1080
+    image: images/feed-v1.jpg              # short side at least 1080
     page_id: "123456789012345"             # Facebook Page ID (required by Meta)
     body: |
       Your primary ad text goes here.
@@ -56,6 +67,9 @@ creatives:
     description: "Optional link description"  # omit to hide
     link_url: "https://yourdomain.com/landing-page"
     cta: LEARN_MORE                        # uppercase — see enum below
+  # Scaling promotes a winner by post id. Use PAGEID_POSTID, and omit image and video.
+  # - name: "Winner_Post"
+  #   post_id: "123456789012345_987654321098765"
 
 # Required: one or more ads — each references a creative by name
 ads:
@@ -116,9 +130,11 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 
 1. **Required fields** — `ad_account_id`, `campaign.name`, `campaign.objective`, budget (`daily_budget_cents` XOR `lifetime_budget_cents`), `adset.name`, `adset.optimization_goal`, `adset.countries`, `creatives[]`, `ads[]`
 2. **Conversion coupling** — if `optimization_goal: OFFSITE_CONVERSIONS` or `objective: OUTCOME_SALES`, `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only, no scheme or path) are required
-3. **Creative asset** — exactly one of `image:` or `video:` per creative; file must exist on disk
-4. **Image dimensions** — at least 1080×1080, and aspect ratio between 4:5 and 1.91:1. Story (9:16) images are not supported in this version. File size at most 30MB.
-5. **Video dimensions** — ≥1080×1080 if `ffprobe` available (optional check)
+3. **Creative asset** — exactly one of `image:`, `video:`, or `post_id:` per creative. A media file must exist on disk. `post_id` is `PAGEID_POSTID`, or a post id with `page_id` set. Scaling campaigns require `post_id`.
+4. **Image dimensions** — short side at least 1080, aspect ratio from 9:16 through 1.91:1. Square, 4:5, and 9:16 can share an ad set. File size at most 30MB.
+5. **Video dimensions** — short side at least 1080 if `ffprobe` is available (optional check)
+5a. **Role** — `campaign.role`, when set, is `sandbox`, `scaling`, or `tof`. A sandbox ad set needs `persona`, `angle`, and `offer`.
+5b. **Landing** — `landing.url` is https, `landing.mobile_load_ms` is under 3000, and `landing.message_match` is true. Each new creative `link_url` matches `landing.url`. LPV/click of at least 80% is checked later by `bin/report`.
 6. **Page ID** — every `creatives[].page_id` must be set
 7. **Creative refs** — every `ads[].creative_ref` must match a `creatives[].name`
 8. **Enums** — `objective`, `cta`, and `custom_event_type` must be the uppercase values above
@@ -151,6 +167,11 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 `bin/report` reads `campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `goals.md` stays the prose.
 
 ```yaml
+mode: dtc                         # dtc | b2b
+target_cpa: 2.50                  # dollars. Keep/cut hurdle. Falls back to success.target_cost.
+gross_margin: 0.60                # break-even ROAS = 1 / gross_margin
+target_mer: 3.0
+ftir_floor: 0.60
 success:
   name: Cost per landing page view
   action_type: landing_page_view   # insights name, not LANDING_PAGE_VIEWS
@@ -159,6 +180,8 @@ optimization:
   name: Link click
   action_type: link_click
 ```
+
+For `mode: b2b`, also set `lead.action_type` and `qualified.action_type`. The report prints raw leads and cost per qualified lead.
 
 ---
 
