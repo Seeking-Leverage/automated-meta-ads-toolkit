@@ -1,110 +1,97 @@
 # New Campaign Playbook
 
-Step-by-step guide to launching a Meta Ads campaign with this toolkit.
+Launch one campaign in the three-campaign account. Every create stays paused. A person starts it in Ads Manager.
+
+## Account spine
+
+| Role | `campaign.role` | Budget | What lives there |
+| --- | --- | --- | --- |
+| Sandbox | `sandbox` | About 25% of spend, CBO | Tests. Tag the ad set with `persona`, `angle`, and `offer`. Run 3 to 5 ads. Change one variable at a time. |
+| Scaling | `scaling` | CBO | Proven winners, promoted by existing `post_id` so likes, comments, and learning stay on the post. |
+| Top of funnel | `tof` | Enough to keep FTIR above 60% | Prospecting. |
+
+Under about $1,000/day, do not run a separate retargeting campaign. Above that, keep retargeting under 10% of spend.
+
+One folder is one campaign and one ad set. Sandbox, Scaling, and prospecting are three folders.
 
 ## Before you start
 
-Have ready:
+- Creative: square, 4:5, or 9:16. Short side at least 1080. Static, Reels, and founder video can share an ad set.
+- Copy, headline, destination URL, and CTA
+- Landing page measured on mobile: load under 3 seconds, and the page matches the ad
+- Client `.env` with token, ad account, page, and pixel
+- `goals.yaml` with the success event and `target_cpa`
 
-- An ad image (minimum 1080×1080 pixels) or video
-- Ad copy (primary text, headline, destination URL, CTA)
-- Budget, targeting countries, and campaign objective decided
-- Client `.env` filled in with token, ad account, page ID, and pixel ID
-
-## Step 1: Scaffold the campaign folder
-
-Use the **`scaffold-meta-campaign`** agent skill:
+## Step 1: Scaffold
 
 ```
 /scaffold-meta-campaign <client> <slug>
 ```
 
-Or create manually:
-
-```bash
-mkdir -p clients/your-client/campaigns/my-campaign-slug/{images,videos,insights}
-touch clients/your-client/campaigns/my-campaign-slug/insights/.gitkeep
-```
+Or create `clients/<client>/campaigns/<slug>/` with `images/`, `videos/`, and `insights/`.
 
 ## Step 2: Write campaign.yaml
 
-Create `clients/your-client/campaigns/my-campaign-slug/campaign.yaml` following [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
+Follow [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
 
-Use placeholder IDs from your client's `.env` for `ad_account_id`, `page_id`, and `pixel_id`.
+Set `campaign.role`. On a sandbox ad set, set `persona`, `angle`, and `offer`. Record the landing check:
 
-## Step 3: Add creative assets
-
-Place your image in `images/` (or video in `videos/`). The filename must match the path in `campaign.yaml`.
-
-## Step 4: Launch
-
-There is **no** `meta campaign launch` CLI command. Launch via the **`launch-meta-campaign`** agent skill:
-
-```
-/launch-meta-campaign <client> <slug>
+```yaml
+landing:
+  url: https://yourdomain.com/landing-page
+  mobile_load_ms: 1800
+  message_match: true
 ```
 
-Run the check yourself first if you want to see the problems before the agent does:
+A Scaling creative uses the winner's post, not a new upload:
+
+```yaml
+campaign:
+  role: scaling
+creatives:
+  - name: "Winner_Post"
+    post_id: "123456789012345_987654321098765"
+```
+
+## Step 3: Add assets
+
+Put images in `images/` and video in `videos/`. The path must match `campaign.yaml`. A `post_id` creative needs no file.
+
+## Step 4: Check, then launch paused
 
 ```bash
 ./bin/check your-client my-campaign-slug
-```
-
-The skill shows the plan and waits for one yes, then runs:
-
-```bash
 ./scripts/launch-campaign.sh --confirm your-client my-campaign-slug
 ```
 
-That script:
+The check creates nothing. The launch creates the campaign, ad set, creatives, and ads with `--status PAUSED`. It resumes from `state.json`.
 
-1. Runs `bin/check` and stops on any problem — zero writes
-2. Creates campaign → ad set → creatives → ads, all **PAUSED** (`--status PAUSED`)
-3. Writes IDs to `state.json` with `bin/meta-id`, and events to `launch.log`
-4. Resumes on a second run. It skips any object that already has an id
-5. Passes UTM params as `--url-tags`. They are not written into `link_url`.
+## Step 5: Review, then start it yourself
 
-## Step 5: Review before activating
+Follow [02-review-and-launch.md](02-review-and-launch.md). Start the campaign in Ads Manager. This repo cannot set `ACTIVE`.
 
-Follow the full pre-activation checklist: **[02-review-and-launch.md](02-review-and-launch.md)**
-
-Do not activate until pixel, UTMs, budget, and creative preview all pass.
-
-## Step 6: Monitor performance
-
-After 24–48 hours of runtime:
+## Step 6: Judge on spend, not on day 7
 
 ```bash
 ./scripts/week.sh your-client
 ```
 
-One campaign is `./bin/report your-client my-campaign-slug` after `./scripts/pull-insights.sh`. The note is also saved at `insights/<date>/readout.md`. To add a creative later, add it to `campaign.yaml` and run `./scripts/launch-campaign.sh --confirm` again.
+Read [03-performance-analysis.md](03-performance-analysis.md). Keep or cut when the ad set has spent 3x target CPA, ignoring the last 72 hours. Promote a winner by Post ID into Scaling.
 
-See **[03-performance-analysis.md](03-performance-analysis.md)** for the monitoring cadence. The numbers live in `clients/<client>/goals.yaml`.
+## Step 7: Pause only if you decide to
 
-## Step 7: Pause if needed
-
-You pause it. An agent can recommend a pause and must not run the script. From your own terminal:
+An agent may recommend a pause. It must not run the script. From your own terminal:
 
 ```bash
 ./scripts/pause-campaign.sh your-client my-campaign-slug
 ```
 
-It asks you to type the campaign name. A run that is not in a terminal is refused. You can also pause the campaign in Ads Manager.
-
-## Tips
-
-- Campaigns stay PAUSED until you start them in Ads Manager. Nothing in this repo can set one to ACTIVE.
-- Store repeated IDs in the client's `.env` to avoid retyping
-- `creative_ref` must exactly match a `creatives[].name`
-- Use uppercase enums for `objective`, `custom_event_type`, and `cta` (`OUTCOME_SALES`, `PURCHASE`, `LEARN_MORE`)
-
 ## Common mistakes
 
 | Mistake | Consequence |
 | --- | --- |
-| Wrong enum casing (`outcome_sales` instead of `OUTCOME_SALES`) | CLI rejects the command |
-| Image smaller than 1080×1080 | Validation fails before launch |
-| `creative_ref` typo | Ad creation fails mid-chain |
-| Activating before review | Unreviewed ads start spending |
-| Putting UTM params in YAML | Duplicated or inconsistent tracking |
+| Judging the last 72 hours | Conversion lag looks like a failed test |
+| Pausing the top-spend ad because a cheap ad looks better | Breakdown effect. The cheap ad was getting leftover auctions. |
+| Editing a winner in place | The post loses its learning and social proof |
+| Raising budget more than 20% | The ad set re-enters a noisy learning period |
+| Launching a page that loads in 4 seconds on mobile | Clicks do not become landing page views |

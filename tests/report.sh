@@ -100,9 +100,15 @@ def row(spend, results, cost, frequency, clicks, ctr="1.20", impressions="10000"
 def write(path, payload):
     Path(path).write_text(json.dumps(payload), encoding="utf-8")
 
-write(snap / "recent-7d-summary.json", row("140.00", "80", "1.75", "1.8", "400"))
+write(snap / "recent-7d-summary.json", row("140.00", "80", "1.75", "1.8", "100"))
 write(snap / "prior-7d-summary.json", row("90.00", "30", "3.00", "1.4", "200"))
+write(snap / "decision-7d-summary.json", row("40.00", "4", "10.00", "1.6", "40"))
+write(snap / "lag-72h-summary.json", row("20.00", "2", "10.00", "1.5", "20"))
 write(snap / "lifetime-summary.json", row("500.00", "200", "2.50", "1.6", "900"))
+write(snap / "ftir.json", {"ftir": 0.52})
+write(snap / "per-ad" / "Ad_V1-decision-7d.json", row("30.00", "2", "15.00", "3.4", "20"))
+write(snap / "per-ad" / "Ad_V2-decision-7d.json", row("8.00", "2", "4.00", "1.4", "20"))
+write(snap / "per-ad" / "Ad_V3-decision-7d.json", row("0.00", "0", "0", "0", "0", impressions="0"))
 write(snap / "per-ad" / "Ad_V1-recent-7d.json", row("40.00", "10", "4.00", "3.4", "80"))
 write(snap / "per-ad" / "Ad_V2-recent-7d.json", row("48.00", "40", "1.20", "1.4", "120"))
 write(snap / "per-ad" / "Ad_V3-recent-7d.json", row("0.00", "0", "0", "0", "0", impressions="0"))
@@ -119,10 +125,18 @@ needles = [
     "fell from $3.00 to $1.75",
     "not compared to the success target",
     "Lifetime: spend $500.00",
-    "Ad_V1 frequency is 3.4",
-    "Ad_V1 costs $4.00 per landing_page_view, above the $2.50 target",
+    "Last 72 hours (2026-06-29 to 2026-07-01) are excluded",
+    "Decision window (2026-06-22 to 2026-06-28)",
+    "KEEP -> PROMOTE TO SCALING",
+    "Breakdown effect: Ad_V1 spent the most",
+    "Do not pause Ad_V1",
+    "FTIR: 52%",
+    "LPV/click: 80%",
+    "Frequency alone is not a pause reason",
+    "Ad_V1 costs $15.00 per landing_page_view, above the $2.50 target",
     "Ad_V3 spent $0",
-    "./scripts/launch-campaign.sh --confirm reporttest summer-sale",
+    "Recommendations are read-only",
+    "./scripts/launch-campaign.sh --confirm reporttest",
 ]
 missing = [item for item in needles if item not in text]
 v2 = text.find("Ad_V2:")

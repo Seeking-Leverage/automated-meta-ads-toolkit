@@ -54,13 +54,13 @@ A person runs this from their own terminal. It asks them to type the campaign na
 
 ## pull-insights.sh
 
-Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`. It also saves `recent-7d` and `prior-7d`: the seven calendar days ending the day before the folder date, and the seven days before that. `bin/report` compares those two windows.
+Saves a snapshot under `clients/<client>/campaigns/<slug>/insights/<YYYY-MM-DD>/`. The date is the folder name, not an API filter. Each snapshot includes lifetime, last 30 days, last 7 days, and month-to-date presets, plus `manifest.json`. It also saves `recent-7d` and `prior-7d`: the seven calendar days ending the day before the folder date, and the seven days before that. `decision-7d` ends four days before the folder date, so the last 72 hours stay out of keep and cut calls.
 
 ```bash
 ./bin/report acme-co summer-sale-jul26
 ```
 
-The report reads `clients/<client>/campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `target_cost` is dollars. `action_type` is the insights name, such as `landing_page_view`. It writes the same note to `insights/<date>/readout.md`.
+The report reads `clients/<client>/campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `target_cost` and `target_cpa` are dollars. `action_type` is the insights name, such as `landing_page_view`. It writes the same note to `insights/<date>/readout.md`. The note is read-only.
 
 ## week.sh
 

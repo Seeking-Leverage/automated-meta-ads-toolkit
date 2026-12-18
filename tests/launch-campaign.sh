@@ -106,7 +106,7 @@ creatives:
     body: |
       Second body.
     title: "Two"
-    link_url: https://example.com/two
+    link_url: https://example.com/one
     cta: LEARN_MORE
   - name: "Feed_V3"
     image: images/feed-v3.png
@@ -114,8 +114,12 @@ creatives:
     body: |
       Third body.
     title: "Three"
-    link_url: https://example.com/three
+    link_url: https://example.com/one
     cta: LEARN_MORE
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"

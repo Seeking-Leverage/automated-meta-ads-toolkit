@@ -1,183 +1,104 @@
 # Performance analysis
 
-Ongoing monitoring after a campaign is activated. Use this repeatedly — not just once.
+How to judge a live campaign. Decisions follow spend and the business result. They do not follow the calendar.
 
-## When to use this
+`bin/report` and `scripts/week.sh` only read. They never pause or start a campaign. A person does that.
 
-After activation and delivery confirmation ([02-review-and-launch.md](02-review-and-launch.md)). Pull insights when the user asks, or on a schedule you define.
-
-## Key files
+## Files
 
 | File | Purpose |
 | --- | --- |
-| `clients/<client>/campaigns/<slug>/state.json` | Campaign and ad IDs |
-| `clients/<client>/campaigns/<slug>/insights/<date>/` | Saved snapshots from `pull-insights.sh` |
-| `clients/<client>/goals.md` | Optimization metric vs success metric targets |
+| `clients/<client>/goals.yaml` | Success event, target CPA, mode, MER inputs, FTIR floor |
+| `clients/<client>/campaigns/<slug>/goals.yaml` | Optional override for one campaign |
+| `clients/<client>/campaigns/<slug>/insights/<date>/` | Snapshot from `pull-insights.sh` |
+| `insights/<date>/readout.md` | The note `bin/report` writes |
 
-Fill in `goals.md` before your first analysis round — see `clients/example-client/goals.md`.
+Keep the optimization metric and the success metric separate. Meta learns on the optimization event. The business is judged on the success event. Never compare the optimization cost to the success target.
 
----
-
-## Pull insights (recommended)
-
-Use the script to save timestamped JSON snapshots:
-
-```bash
-./scripts/pull-insights.sh your-client your-slug
-./scripts/pull-insights.sh your-client your-slug 2026-07-02
-```
-
-This writes lifetime, last-7d, last-30d, MTD, platform breakdown, and per-ad files to `insights/<date>/`.
-
-## Manual CLI commands
-
-Replace `CAMPAIGN_ID` with the value from `state.json` (`campaign.id`).
-
-```bash
-# Today
-meta your-client -o json --no-input ads --ad-account-id act_XXX insights get \
-  --campaign-id CAMPAIGN_ID --date-preset today \
-  --fields spend,impressions,clicks,ctr,cpc,cpm,actions,cost_per_action_type
-
-# Last 7 days
-meta your-client -o json --no-input ads --ad-account-id act_XXX insights get \
-  --campaign-id CAMPAIGN_ID --date-preset last_7d \
-  --fields spend,impressions,reach,frequency,clicks,ctr,cpc,cpm,actions,cost_per_action_type
-
-# By platform
-meta your-client -o json --no-input ads --ad-account-id act_XXX insights get \
-  --campaign-id CAMPAIGN_ID --date-preset last_7d \
-  --fields spend,impressions,clicks,actions \
-  --breakdown publisher_platform
-```
-
-### Per-ad comparison
-
-There is no `--breakdown ad`. Loop per ad using IDs from `state.json`:
-
-```bash
-meta your-client -o json --no-input ads --ad-account-id act_XXX insights get \
-  --ad-id AD_ID --date-preset last_7d \
-  --fields spend,impressions,clicks,actions,cost_per_action_type
-```
-
----
-
-## Reading `actions[]` — don't conflate metrics
-
-Insights return `actions` and `cost_per_action_type` as arrays. Multiple entries often refer to the same event.
-
-| What you care about | Typical `action_type` | Notes |
-| --- | --- | --- |
-| Purchases | `purchase` | Ignore `omni_purchase` aliases unless you need them |
-| Leads | `lead` | |
-| Link clicks | `link_click` | |
-| Landing page views | `landing_page_view` | |
-| Custom pixel events | `offsite_conversion.fb_pixel_custom` | Maps to your `--custom-event-type` at ad set creation |
-
-**Use `goals.yaml`** for the numbers `bin/report` compares, and `goals.md` for the prose. Separate:
-
-- **Optimization metric** — what Meta learns on (higher volume, directional)
-- **Success metric** — what your business measures (has a dollar target)
-
-Never compare the optimization metric to the success-metric target.
-
----
-
-## Monitoring cadence
-
-### Daily (2 minutes)
-
-```bash
-meta your-client -o json --no-input ads insights get \
-  --campaign-id CAMPAIGN_ID --date-preset today \
-  --fields spend,impressions,clicks,actions
-```
-
-Look for: spend roughly tracking daily budget, non-zero impressions. If spend is $0 for a full day, investigate.
-
-### Days 1–3: learning phase
-
-**Do not make changes.** Let the algorithm collect data.
-
-Watch: spend ramping, CTR (below 0.5% on feed is a concern), CPM/CPC volatility (normal early on).
-
-### Day 7: baseline review
-
-Pull last 7d and record:
-
-| Metric | Value | Notes |
-| --- | --- | --- |
-| Total spend | | |
-| CPM | | |
-| CTR | | |
-| CPC | | |
-| Success-metric conversions | | From `goals.md` |
-| Cost per success metric | | vs target in `goals.md` |
-| Frequency | | Above 3.0 → consider new creative |
+## Pull the snapshot
 
 ```bash
 ./scripts/week.sh your-client
-```
-
-That pulls every launched campaign and writes `insights/<date>/readout.md` for each one. One campaign is the same note:
-
-```bash
 ./scripts/pull-insights.sh your-client your-slug
 ./bin/report your-client your-slug
 ```
 
-The report prints spend, results, and cost against `success.target_cost`, then the prior 7 days, then the ads ranked by that cost. Frequency at 3 or above, zero spend, and a cost above the target are called out under "Look at".
+`pull-insights.sh` saves `recent-7d`, `prior-7d`, and `decision-7d`. The decision window ends four days before the snapshot date, so the last 72 hours are left out. Conversions in those 72 hours are still arriving.
 
-### Day 14+: iteration decisions
+If Ads Manager shows first-time impression ratio, save it as `insights/<date>/ftir.json`:
 
-| Observation | Action |
-| --- | --- |
-| CTR declining week over week | Creative fatigue — add a variation |
-| Frequency above 3.0 | New creative or broader targeting |
-| Cost per success metric rising | Algorithm may be exhausting audience |
-| Performance stable or improving | Stay the course |
-
-To add a new creative, add it and a matching ad to `campaign.yaml`, then run:
-
-```bash
-./scripts/launch-campaign.sh --confirm your-client your-slug
+```json
+{"ftir": 0.64}
 ```
 
-That creates only the new paused ad. The ones already in `state.json` are left as they are. Do not pause the original unless it is clearly underperforming, and do that yourself.
+## Metric hierarchy
 
-### End of campaign
+Judge the account on blended numbers:
 
-1. `./scripts/week.sh your-client`
-2. Read each `insights/<date>/readout.md` and compare lifetime and the last 7 days with the prior 7 days
-3. `./scripts/pause-campaign.sh your-client your-slug`
+- **MER** — blended revenue / blended spend
+- **Blended CAC** — blended spend / new customers
+- **Incrementality** — holdout or geo test, when you have one
 
----
+Platform ROAS is a delivery clue. It is not the success metric.
 
-## CLI quirks for insights
+For B2B and lead gen, judge **cost per qualified lead** and closed-won deals. Raw form fills are the optimization count, not the result. Set `mode: b2b` in `goals.yaml` and name both events.
 
-1. **Flag names use hyphens:** `--campaign-id`, `--ad-id` (not underscores)
-2. **`insights get` returns JSON by default** — `-o json` at top level still works via wrapper
-3. **`--breakdown platform_position` + actions** often fails — use `publisher_platform` via CLI, or Graph API without `actions` for position-level spend
-4. **Reporting lag** — insights can trail by 1–3 hours
-5. **No `maximum` date preset** — `pull-insights.sh` requests lifetime with `--since 2010-01-01`
+Break-even ROAS is `1 / gross_margin`. A 60% margin breaks even at 1.67.
 
----
+## Keep or cut
 
-## Troubleshooting
+Judge a test ad set once it has spent **3x target CPA**. Ignore the most recent 72 hours.
 
-| Problem | Fix |
+| Results in the decision window | Call |
 | --- | --- |
-| Spend $0 for a full day | Check ad status, creative review, billing |
-| Learning Limited | Broaden targeting or simplify conversion event |
-| Auth exit code 3 | Regenerate token, update client `.env` |
-| Metrics look wrong | Wait 2–3 hours for reporting lag |
-| Frequency above 5.0 | Audience exhaustion — refresh creative |
+| 3 or more | **KEEP -> PROMOTE TO SCALING**. Move the winning Post ID into Scaling. |
+| 2 | **EXTEND +1x CPA**. Let it spend one more target CPA, then judge again. |
+| 0 or 1 | **CUT**. A person may pause it. |
 
----
+`target_cpa` in `goals.yaml` is the hurdle. If it is omitted, `success.target_cost` is used.
 
-## Related docs
+Do not edit a winner in place. Add the next creative beside it.
 
-- [02-review-and-launch.md](02-review-and-launch.md) — pre-activation checklist
-- [new-campaign-playbook.md](new-campaign-playbook.md) — full launch workflow
-- [scripts/README.md](../scripts/README.md) — pull-insights and pause scripts
+## Breakdown effect
+
+Never pause the highest-spend ad in an ad set just because a low-spend ad shows a better ROAS or CPA. Meta often gives the weaker ad the leftover auctions.
+
+Pause a starved ad, or duplicate the top spender into its own test. `bin/report` warns before that comparison.
+
+## Fatigue
+
+Never pause on frequency alone.
+
+Treat an ad as fatigued when cost per result climbs toward **2x its normal baseline**. Check first-time impression ratio beside that cost. A high frequency with a stable cost is not a cut.
+
+## Scaling and edits
+
+- Scale a budget by no more than **+20% every 1 to 3 days**.
+- Prefer horizontal scaling: a new concept, persona, angle, or offer.
+- A vertical budget jump is the last move, and it still respects the +20% step and the client ceiling.
+- After a change, wait at least 3 days before judging it. The last 72 hours stay out of the decision window.
+
+## Weekly loop
+
+Run this once a week. Queue at most one or two changes.
+
+1. Read blended health: MER, blended CAC, and any holdout. If the business is off, do not "fix" it with platform ROAS.
+2. Check spend pacing against the planned budget.
+3. Drop the last 72 hours. Use the decision window.
+4. Apply the 3x CPA keep or cut rule to each test ad set.
+5. Promote winning Post IDs into Scaling. Launch them paused. A person starts them.
+6. Check FTIR. The floor is 60% unless `ftir_floor` says otherwise. If FTIR is low, add prospecting before raising budget.
+7. Diagnose the metric pair. High CTR with low CVR is usually the page. Low CTR with strong CVR is usually the hook. See [benchmarks-and-diagnostics.md](benchmarks-and-diagnostics.md).
+8. Queue one or two changes. Not a rewrite of the account.
+9. Log what changed, and why, in `ops.log`.
+10. Wait at least 3 days before judging those changes.
+
+## What the report prints
+
+Spend, results, and cost against the target. The prior week. The decision window. The keep or cut call. LPV/click against 80%. FTIR when the snapshot has it. Blended MER when `blended_revenue` and `blended_spend` are set. For `mode: b2b`, raw leads and cost per qualified lead.
+
+## Related
+
+- [new-campaign-playbook.md](new-campaign-playbook.md) — Sandbox, Scaling, and prospecting
+- [benchmarks-and-diagnostics.md](benchmarks-and-diagnostics.md) — metric pairs and signal health
+- [SAFETY.md](../SAFETY.md) — paused creates, ceilings, human-only start and pause

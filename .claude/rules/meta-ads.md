@@ -88,3 +88,21 @@ When the CLI lacks a flag, use `curl` against the Graph version in `bin/lib/grap
 - Don't use lowercase enums (`outcome_sales`, `learn_more`, `purchase`). The CLI choices are `OUTCOME_SALES`, `LEARN_MORE`, `PURCHASE`. `./bin/migrate-specs --write` uppercases old specs.
 - Don't start or pause campaigns. Recommend it. The person does it.
 - Don't share access tokens between team members
+
+## Decision rules
+
+These are recommendations. An agent may write them down. It may not pause, start, or change a budget on its own.
+
+- Judge a test ad set after it spends **3x target CPA**. Ignore the most recent **72 hours**.
+- **3+ conversions:** keep it and promote the Post ID to Scaling.
+- **2 conversions:** yellow. Let it spend 1x target CPA more, then decide.
+- **0 or 1 conversions:** cut. A person pauses it.
+- Never pause the highest-spend ad just because a low-spend ad shows a better CPA or ROAS. That is the breakdown effect.
+- Never pause on frequency alone. Fatigue is cost per result climbing toward **2x baseline**, checked with first-time impression ratio.
+- Never edit a working winner in place. Add the new creative beside it.
+- Scale budget by at most **+20% every 1 to 3 days**. Prefer a new concept over a budget jump.
+- Judge the business on blended MER, blended CAC, and incrementality. Platform ROAS is not the success metric.
+- B2B and lead gen: judge cost per qualified lead and closed-won deals, not raw form fills.
+- Keep the optimization metric separate from the success metric.
+
+The weekly loop is in [docs/03-performance-analysis.md](../../docs/03-performance-analysis.md). The metric pairs are in [docs/benchmarks-and-diagnostics.md](../../docs/benchmarks-and-diagnostics.md).
