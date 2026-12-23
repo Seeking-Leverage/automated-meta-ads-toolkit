@@ -22,6 +22,8 @@ set -euo pipefail
 
 HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLIENTS_DIR="$HARNESS_DIR/clients"
+# shellcheck source=lib/client-env.sh
+source "$HARNESS_DIR/bin/lib/client-env.sh"
 
 # Get client name from first argument
 CLIENT="${1:-}"
@@ -59,17 +61,37 @@ if grep -vE '^[[:space:]]*#' "$ENV_FILE" | grep -q 'op://' && [[ -z "${META_OP_R
   exec env META_OP_RESOLVED=1 op run --env-file="$ENV_FILE" -- "$0" "$CLIENT" "$@"
 fi
 
-# Load client credentials (skipped when op run already injected them)
+# Drop inherited META_* so a parent shell cannot supply another client's token or ceiling.
+drop_inherited_meta_env() {
+  local name
+  while IFS= read -r name; do
+    [[ "$name" == "META_OP_RESOLVED" ]] && continue
+    unset "$name"
+  done < <(compgen -e | grep '^META_' || true)
+}
+
+# Load client credentials (skipped when op run already injected them).
+# The file is parsed. It is not executed as shell.
 if [[ -z "${META_OP_RESOLVED:-}" ]]; then
-  set -a
-  source "$ENV_FILE"
-  set +a
+  drop_inherited_meta_env
+  load_client_env "$ENV_FILE" || exit 2
 fi
 
 if [[ -z "${META_ADS_ACCESS_TOKEN:-}" || -z "${META_ADS_ACCOUNT_ID:-}" ]]; then
   echo "error: META_ADS_ACCESS_TOKEN and META_ADS_ACCOUNT_ID are missing in $ENV_FILE" >&2
   exit 2
 fi
+
+require_digit_ceiling() {
+  local name="$1"
+  local value="${!name:-}"
+  if [[ -n "$value" ]] && ! [[ "$value" =~ ^[0-9]+$ ]]; then
+    echo "error: $name must be a whole number of cents in $ENV_FILE" >&2
+    exit 2
+  fi
+}
+require_digit_ceiling META_MAX_DAILY_BUDGET_CENTS
+require_digit_ceiling META_MAX_LIFETIME_BUDGET_CENTS
 
 # Export variables expected by the Python CLI
 export ACCESS_TOKEN="$META_ADS_ACCESS_TOKEN"
@@ -122,6 +144,9 @@ check_money_flag() {
     if [[ -n "$val" ]]; then
       if [[ -z "$cap" ]]; then
         refuse "$flag $val was blocked because $cap_var is not set for this client. Add it to clients/$CLIENT/.env, then retry."
+      fi
+      if ! [[ "$cap" =~ ^[0-9]+$ ]]; then
+        refuse "$cap_var is not a whole number of cents. Fix clients/$CLIENT/.env, then retry."
       fi
       if ! [[ "$val" =~ ^[0-9]+$ ]]; then
         refuse "$flag $val is not a whole number of cents. Pass cents, like 5000 for \$50."

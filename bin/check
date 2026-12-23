@@ -9,6 +9,7 @@ CLI to validate the campaign with --execution-options validate_only.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import struct
@@ -105,6 +106,28 @@ MAX_IMAGE_BYTES = 30 * 1024 * 1024
 MAX_VIDEO_BYTES = 4 * 1024 * 1024 * 1024
 MAX_MOBILE_LOAD_MS = 3000
 ROLES = {"sandbox", "scaling", "tof"}
+SIDES = {"supply", "demand"}
+MODES = {"dtc", "b2b", "marketplace"}
+SPECIAL_CATEGORIES = {
+    "NONE",
+    "CREDIT",
+    "EMPLOYMENT",
+    "FINANCIAL_PRODUCTS_SERVICES",
+    "HOUSING",
+    "ISSUES_ELECTIONS_POLITICS",
+    "ONLINE_GAMBLING_AND_GAMING",
+}
+HEC_CATEGORIES = {"HOUSING", "EMPLOYMENT", "CREDIT", "FINANCIAL_PRODUCTS_SERVICES"}
+HEC_BLOCKED_GEO = {
+    "zips",
+    "neighborhoods",
+    "subcities",
+    "metro_areas",
+    "small_geo_areas",
+    "subneighborhoods",
+    "electoral_districts",
+    "geo_markets",
+}
 
 SECTIONS = {"campaign", "adset", "creatives", "ads", "landing"}
 
@@ -124,13 +147,28 @@ def parse_scalar(raw: str):
             return value[1:end]
     if " #" in value:
         value = value.split(" #", 1)[0].rstrip()
+    if value.startswith("{") and value.endswith("}"):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return value
+        return parsed if isinstance(parsed, dict) else value
     if value.startswith("[") and value.endswith("]"):
         inner = value[1:-1].strip()
         if not inner:
             return []
+        if "{" in inner or '"' in inner:
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, list):
+                return parsed
         return [parse_scalar(part) for part in inner.split(",")]
     if re.fullmatch(r"-?\d+", value):
         return int(value)
+    if re.fullmatch(r"-?\d+\.\d+", value):
+        return float(value)
     return value
 
 
@@ -191,8 +229,8 @@ def parse_spec(text: str) -> dict:
             current[key] = text
             continue
         if value == "":
-            items, index = _read_block_list(lines, index, indent)
-            current[key] = items
+            nested, index = _read_nested(lines, index, indent)
+            current[key] = nested
             continue
         current[key] = parse_scalar(value)
         index += 1
@@ -237,6 +275,62 @@ def _read_block_text(lines, index, key_indent) -> tuple[str, int]:
     return "\n".join(pieces).strip("\n"), index
 
 
+def _looks_like_map_item(rest: str) -> bool:
+    if not rest or ":" not in rest:
+        return False
+    if rest[0] in "\"'[{":
+        return False
+    key = rest.split(":", 1)[0].strip()
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key))
+
+
+def _read_nested(lines, index, key_indent):
+    look = index + 1
+    while look < len(lines):
+        raw = lines[look]
+        if not raw.strip() or raw.strip().startswith("#"):
+            look += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent <= key_indent:
+            return [], index + 1
+        if raw.strip().startswith("- "):
+            return _read_block_list(lines, index, key_indent)
+        return _read_block_map(lines, index, key_indent)
+    return [], index + 1
+
+
+def _read_block_map(lines, index, key_indent):
+    data: dict = {}
+    index += 1
+    while index < len(lines):
+        raw = lines[index]
+        if not raw.strip() or raw.strip().startswith("#"):
+            index += 1
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        stripped = raw.strip()
+        if indent <= key_indent:
+            break
+        if ":" not in stripped or stripped.startswith("- "):
+            index += 1
+            continue
+        key, _, value = stripped.partition(":")
+        key = key.strip()
+        value = value.strip()
+        if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+            text, index = _read_block_text(lines, index, indent)
+            data[key] = text
+            continue
+        if value == "":
+            nested, index = _read_nested(lines, index, indent)
+            data[key] = nested
+            continue
+        data[key] = parse_scalar(value)
+        index += 1
+    return data, index
+
+
 def _read_block_list(lines, index, key_indent):
     items = []
     index += 1
@@ -249,7 +343,50 @@ def _read_block_list(lines, index, key_indent):
         stripped = raw.strip()
         if indent <= key_indent or not stripped.startswith("- "):
             break
-        items.append(parse_scalar(stripped[2:].strip()))
+        rest = stripped[2:].strip()
+        if _looks_like_map_item(rest):
+            item: dict = {}
+            items.append(item)
+            key, _, value = rest.partition(":")
+            key = key.strip()
+            value = value.strip()
+            item_indent = indent
+            index += 1
+            if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+                text, index = _read_block_text(lines, index - 1, item_indent)
+                item[key] = text
+            elif value == "":
+                nested, index = _read_nested(lines, index - 1, item_indent)
+                item[key] = nested
+            else:
+                item[key] = parse_scalar(value)
+            while index < len(lines):
+                raw = lines[index]
+                if not raw.strip() or raw.strip().startswith("#"):
+                    index += 1
+                    continue
+                indent = len(raw) - len(raw.lstrip(" "))
+                stripped = raw.strip()
+                if indent <= item_indent or stripped.startswith("- "):
+                    break
+                if ":" not in stripped:
+                    index += 1
+                    continue
+                key, _, value = stripped.partition(":")
+                key = key.strip()
+                value = value.strip()
+                if value in {"|", ">", "|-", ">-", "|+", ">+"}:
+                    text, index = _read_block_text(lines, index, indent)
+                    item[key] = text
+                    continue
+                if value == "":
+                    nested, index = _read_nested(lines, index, indent)
+                    item[key] = nested
+                    continue
+                item[key] = parse_scalar(value)
+                index += 1
+            continue
+        items.append(parse_scalar(rest))
         index += 1
     return items, index
 
@@ -423,6 +560,257 @@ def truthy(value) -> bool:
     return as_text(value).lower() in {"true", "yes", "1"}
 
 
+def category_list(campaign: dict) -> list[str]:
+    raw = campaign.get("special_ad_categories")
+    if raw in (None, "", []):
+        return ["NONE"]
+    if isinstance(raw, str):
+        return [part.strip() for part in raw.split(",") if part.strip()]
+    if isinstance(raw, list):
+        return [as_text(item) for item in raw if as_text(item)]
+    return []
+
+
+def hec_selected(categories: list[str]) -> bool:
+    return any(item in HEC_CATEGORIES for item in categories)
+
+
+def as_mapping(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip().startswith("{"):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def targeting_spec(adset: dict):
+    raw = adset.get("targeting")
+    mapped = as_mapping(raw)
+    if mapped is not None:
+        return mapped
+    if raw not in (None, "", []):
+        return None
+    cities = adset.get("cities")
+    if not isinstance(cities, list) or not cities:
+        return None
+    countries = adset.get("countries") if isinstance(adset.get("countries"), list) else []
+    geo: dict = {}
+    if countries:
+        geo["countries"] = [as_text(code) for code in countries]
+    rows = []
+    for city in cities:
+        if not isinstance(city, dict):
+            continue
+        row = {"key": as_text(city.get("key"))}
+        if city.get("radius") not in (None, ""):
+            row["radius"] = city.get("radius")
+            row["distance_unit"] = as_text(city.get("distance_unit")) or "mile"
+        rows.append(row)
+    geo["cities"] = rows
+    return {"geo_locations": geo}
+
+
+def promoted_object_payload(adset: dict):
+    mapped = as_mapping(adset.get("promoted_object"))
+    if mapped is not None:
+        return mapped
+    application_id = as_text(adset.get("application_id"))
+    store = as_text(adset.get("object_store_url"))
+    if application_id or store:
+        payload = {}
+        if application_id:
+            payload["application_id"] = application_id
+        if store:
+            payload["object_store_url"] = store
+        return payload
+    return None
+
+
+def goals_mode(root: Path, client: str, slug: str) -> str:
+    for path in (
+        root / "clients" / client / "campaigns" / slug / "goals.yaml",
+        root / "clients" / client / "goals.yaml",
+    ):
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("mode:"):
+                continue
+            value = stripped.split(":", 1)[1].strip()
+            if value[:1] in "\"'":
+                quote = value[0]
+                end = value.find(quote, 1)
+                if end != -1:
+                    value = value[1:end]
+            elif " #" in value:
+                value = value.split(" #", 1)[0].rstrip()
+            return value.strip().lower()
+        return "dtc"
+    return ""
+
+
+def radius_meets_hec(radius, unit: str, countries: list[str]) -> bool:
+    try:
+        value = float(radius)
+    except (TypeError, ValueError):
+        return False
+    unit = (unit or "mile").strip().lower()
+    us_or_ca = any(code in {"US", "CA"} for code in countries)
+    europe_only = bool(countries) and not us_or_ca and all(
+        code in EU_EEA or code == "GB" for code in countries
+    )
+    if unit in {"mile", "miles", "mi"}:
+        floor = 15 if not europe_only else 15 / 1.60934
+        return value + 1e-9 >= floor
+    if unit in {"kilometer", "kilometers", "km"}:
+        floor = 15 if europe_only else 25
+        return value + 1e-9 >= floor
+    return False
+
+
+def check_special_categories(problems: list[str], campaign: dict, adset: dict, countries: list[str]) -> None:
+    categories = category_list(campaign)
+    if not categories:
+        problems.append(
+            "campaign.special_ad_categories is empty. Use NONE, or a Meta category such as HOUSING."
+        )
+        return
+    unknown = [item for item in categories if item not in SPECIAL_CATEGORIES]
+    if unknown:
+        problems.append(
+            "Unknown special_ad_categories: " + ", ".join(unknown) + ". Use a Meta Ads CLI 1.3.1 category."
+        )
+        return
+    if "NONE" in categories and len(categories) > 1:
+        problems.append("NONE cannot be combined with another special ad category.")
+        return
+    if "ISSUES_ELECTIONS_POLITICS" in categories:
+        problems.append(
+            "ISSUES_ELECTIONS_POLITICS needs special_ad_category_country, and Meta Ads CLI 1.3.1 cannot send that field. Do not launch a political campaign from this harness."
+        )
+    if not hec_selected(categories):
+        return
+    targeting = targeting_spec(adset) or {}
+    if as_text(adset.get("targeting")) and targeting_spec(adset) is None:
+        problems.append("adset.targeting must be a JSON object or a nested map with geo_locations.")
+        targeting = {}
+    age_min = targeting.get("age_min", adset.get("age_min"))
+    age_max = targeting.get("age_max", adset.get("age_max"))
+    if age_min not in (None, "", 18) and as_text(age_min) != "18":
+        problems.append(
+            "Housing, employment, and financial ads must include ages 18 through 65+. Remove a narrower age_min."
+        )
+    if age_max not in (None, "", 65) and as_text(age_max) not in {"65", "65+"}:
+        problems.append(
+            "Housing, employment, and financial ads must include ages 18 through 65+. Remove a narrower age_max."
+        )
+    genders = targeting.get("genders", adset.get("genders"))
+    if genders not in (None, "", []):
+        problems.append(
+            "Housing, employment, and financial ads cannot restrict gender. Remove genders."
+        )
+    geo = targeting.get("geo_locations") if isinstance(targeting.get("geo_locations"), dict) else {}
+    excluded = targeting.get("excluded_geo_locations")
+    if excluded:
+        problems.append(
+            "Housing, employment, and financial ads cannot exclude locations. Remove excluded_geo_locations."
+        )
+    blocked = [key for key in HEC_BLOCKED_GEO if geo.get(key)]
+    if blocked:
+        problems.append(
+            "Housing, employment, and financial ads cannot target "
+            + ", ".join(blocked)
+            + ". Use a country, or a city with the required radius."
+        )
+    cities = geo.get("cities") if isinstance(geo.get("cities"), list) else adset.get("cities")
+    if isinstance(cities, list):
+        for city in cities:
+            if not isinstance(city, dict):
+                problems.append("Each city needs a Meta location key.")
+                continue
+            if not as_text(city.get("key")):
+                problems.append("Each city needs a Meta location key.")
+            radius = city.get("radius")
+            unit = as_text(city.get("distance_unit")) or "mile"
+            if radius in (None, ""):
+                problems.append(
+                    "A housing, employment, or financial city needs a radius of at least 15 miles or 25 kilometers in the US and Canada, or 15 kilometers in Europe."
+                )
+            elif not radius_meets_hec(radius, unit, countries):
+                problems.append(
+                    f"City radius {radius} {unit} is under the special-ad-category minimum. Use at least 15 miles or 25 kilometers in the US and Canada, or 15 kilometers in Europe."
+                )
+    if targeting.get("excluded_custom_audiences") or targeting.get("lookalike_audiences"):
+        problems.append(
+            "Housing, employment, and financial ads cannot use lookalike audiences."
+        )
+
+
+def check_geo(problems: list[str], adset: dict) -> None:
+    raw_targeting = adset.get("targeting")
+    targeting = targeting_spec(adset)
+    if raw_targeting not in (None, "", []) and targeting is None:
+        problems.append("adset.targeting must be a JSON object or a nested map with geo_locations.")
+        return
+    if targeting is not None:
+        geo = targeting.get("geo_locations")
+        if not isinstance(geo, dict) or not geo:
+            problems.append("adset.targeting needs geo_locations. --targeting replaces country targeting.")
+    cities = adset.get("cities")
+    if cities in (None, "", []):
+        return
+    if not isinstance(cities, list):
+        problems.append("adset.cities must be a list of maps with a Meta location key.")
+        return
+    for city in cities:
+        if not isinstance(city, dict) or not as_text(city.get("key")):
+            problems.append("Each city needs a Meta location key.")
+            continue
+        if city.get("radius") not in (None, "") and not isinstance(city.get("radius"), (int, float)):
+            problems.append("City radius must be a number.")
+        unit = as_text(city.get("distance_unit"))
+        if unit and unit.lower() not in {"mile", "miles", "mi", "kilometer", "kilometers", "km"}:
+            problems.append("City distance_unit must be mile or kilometer.")
+
+
+def check_app_promotion(problems: list[str], objective: str, goal: str, adset: dict) -> None:
+    needs_app = objective == "OUTCOME_APP_PROMOTION" or goal == "APP_INSTALLS"
+    payload = promoted_object_payload(adset)
+    if adset.get("promoted_object") not in (None, "", []) and payload is None:
+        problems.append("adset.promoted_object must be a JSON object or a nested map.")
+        return
+    if not needs_app:
+        return
+    if not payload:
+        problems.append(
+            "App promotion needs adset.promoted_object with application_id and object_store_url."
+        )
+        return
+    if not as_text(payload.get("application_id")):
+        problems.append("adset.promoted_object needs application_id.")
+    store = as_text(payload.get("object_store_url"))
+    if not store.startswith("https://"):
+        problems.append("adset.promoted_object needs object_store_url starting with https://.")
+
+
+def check_mode_and_side(problems: list[str], root: Path, client: str, slug: str, campaign: dict) -> None:
+    mode = goals_mode(root, client, slug)
+    side = as_text(campaign.get("side")).lower()
+    if mode and mode not in MODES:
+        problems.append(
+            f"goals.yaml mode '{mode}' is not dtc, b2b, or marketplace. The report will not guess a mode."
+        )
+    if side and side not in SIDES:
+        problems.append("campaign.side must be supply or demand.")
+    if mode == "marketplace" and side not in SIDES:
+        problems.append("A marketplace campaign needs campaign.side set to supply or demand.")
+
+
 def post_story_id(creative: dict) -> str:
     raw = as_text(creative.get("post_id"))
     if not raw:
@@ -571,6 +959,11 @@ def main(argv: list[str] | None = None) -> int:
             f"Countries include {', '.join(eu)}, which need a DSA beneficiary and payor. Set adset.dsa_beneficiary and adset.dsa_payor."
         )
 
+    check_geo(problems, adset)
+    check_special_categories(problems, campaign, adset, country_codes)
+    check_app_promotion(problems, objective, goal, adset)
+    check_mode_and_side(problems, root, client, slug, campaign)
+
     needs_domain = objective == "OUTCOME_SALES" or goal == "OFFSITE_CONVERSIONS"
     if not creatives:
         problems.append("The spec has no creatives. Add at least one creative with an image or video.")
@@ -666,6 +1059,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd.extend(["--daily-budget", str(daily)])
     else:
         cmd.extend(["--lifetime-budget", str(lifetime)])
+    cmd.extend(["--special-ad-categories", ",".join(category_list(campaign))])
 
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:

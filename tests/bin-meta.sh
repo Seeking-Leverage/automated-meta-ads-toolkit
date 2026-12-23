@@ -144,7 +144,7 @@ else
   fail=1
 fi
 
-# source strips an inline comment, so the cap still applies. op run may not.
+# The parser strips an inline comment, so the cap still applies. op run may not.
 cat > "$TEST/.env" << 'EOF'
 META_ADS_ACCESS_TOKEN=test-token
 META_ADS_ACCOUNT_ID=act_123
@@ -152,7 +152,50 @@ META_ADS_CLI_PROJECT=/tmp
 META_MAX_DAILY_BUDGET_CENTS=10000 # $100/day
 META_MAX_LIFETIME_BUDGET_CENTS=300000
 EOF
-check "sourced inline comment still caps" 3 "$META" captest ads campaign create --status PAUSED --daily-budget 10001
+check "parsed inline comment still caps" 3 "$META" captest ads campaign create --status PAUSED --daily-budget 10001
+
+cat > "$TEST/.env" << EOF
+META_ADS_ACCESS_TOKEN=test-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+META_MAX_DAILY_BUDGET_CENTS=\$(touch "$FAKE/pwned")
+META_MAX_LIFETIME_BUDGET_CENTS=300000
+EOF
+rm -f "$FAKE/pwned"
+check "command substitution in a ceiling is refused" 2 "$META" captest ads campaign create --status PAUSED --daily-budget 100
+if [[ -e "$FAKE/pwned" ]]; then
+  echo "FAIL .env command substitution ran"
+  fail=1
+else
+  echo "PASS .env command substitution did not run"
+fi
+
+cat > "$TEST/.env" << 'EOF'
+META_ADS_ACCESS_TOKEN=test-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+META_MAX_DAILY_BUDGET_CENTS=10000
+PATH=/tmp/evil
+EOF
+check "non META key is refused" 2 "$META" captest ads campaign list
+
+cat > "$TEST/.env" << 'EOF'
+META_ADS_ACCESS_TOKEN=test-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+META_MAX_DAILY_BUDGET_CENTS=10k
+EOF
+check "non-digit ceiling is refused" 2 "$META" captest ads campaign create --status PAUSED --daily-budget 100
+
+cat > "$TEST/.env" << 'EOF'
+META_ADS_ACCESS_TOKEN=file-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+EOF
+export META_ADS_ACCESS_TOKEN=parent-token
+export META_MAX_DAILY_BUDGET_CENTS=999999
+check "inherited parent ceiling does not apply" 3 "$META" captest ads adset create --status PAUSED --campaign-id 1 --daily-budget 100
+unset META_ADS_ACCESS_TOKEN META_MAX_DAILY_BUDGET_CENTS
 
 cat > "$TEST/.env" << 'EOF'
 META_ADS_ACCESS_TOKEN=test-token

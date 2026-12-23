@@ -15,6 +15,7 @@
 | Doc | Purpose |
 | --- | --- |
 | [new-campaign-playbook.md](new-campaign-playbook.md) | End-to-end launch workflow (scaffold → launch → review) |
+| [marketplace-playbook.md](marketplace-playbook.md) | Supply and demand campaigns on the shared launcher |
 | [01-campaign-setup-guide.md](01-campaign-setup-guide.md) | Manual CLI walkthrough (alternative to launch skill) |
 | [02-review-and-launch.md](02-review-and-launch.md) | Pre-activation checklist — review before spending |
 | [03-performance-analysis.md](03-performance-analysis.md) | Keep/cut rules, fatigue, scaling, and the weekly loop |

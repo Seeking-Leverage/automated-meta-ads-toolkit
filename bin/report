@@ -377,8 +377,12 @@ def main(argv: list[str]) -> int:
     success_name = str(success.get("name") or action)
     optimization = goals.get("optimization") if isinstance(goals.get("optimization"), dict) else {}
     mode = str(goals.get("mode") or "dtc").strip().lower()
-    if mode not in {"dtc", "b2b"}:
-        mode = "dtc"
+    if mode not in {"dtc", "b2b", "marketplace"}:
+        print(
+            f"{goal_file.relative_to(ROOT)} mode '{mode}' is not dtc, b2b, or marketplace. "
+            "The report will not guess a mode."
+        )
+        return 1
     lead = goals.get("lead") if isinstance(goals.get("lead"), dict) else {}
     qualified = goals.get("qualified") if isinstance(goals.get("qualified"), dict) else {}
     ftir_floor = goal_number(goals, "ftir_floor")
@@ -441,11 +445,21 @@ def main(argv: list[str]) -> int:
     spec_path = campaign_dir / "campaign.yaml"
     campaign_name = slug
     role = ""
+    side = ""
+    spec_countries: list[str] = []
     if spec_path.is_file():
         spec = check.parse_spec(spec_path.read_text(encoding="utf-8"))
         campaign = spec.get("campaign") if isinstance(spec.get("campaign"), dict) else {}
+        adset = spec.get("adset") if isinstance(spec.get("adset"), dict) else {}
         campaign_name = check.as_text(campaign.get("name")) or slug
         role = check.as_text(campaign.get("role"))
+        side = check.as_text(campaign.get("side")).lower()
+        countries = adset.get("countries")
+        if isinstance(countries, list):
+            spec_countries = [check.as_text(code) for code in countries if check.as_text(code)]
+    if mode == "marketplace" and side not in {"supply", "demand"}:
+        print("A marketplace readout needs campaign.side set to supply or demand in campaign.yaml.")
+        return 1
     state = load_state(campaign_dir / "state.json")
 
     spend = as_float(recent.get("spend"))
@@ -468,6 +482,8 @@ def main(argv: list[str]) -> int:
     say(f"Success: {success_name} ({action}), target {target_text}")
     if role:
         say(f"Role: {role}")
+    if side:
+        say(f"Side: {side}")
     say(f"Mode: {mode}. Judge the business on blended MER, blended CAC, and incrementality. Platform ROAS is not the success metric.")
     say(
         f"Last 7 days ({window_text}): spend {money(spend)}, "
@@ -571,6 +587,45 @@ def main(argv: list[str]) -> int:
             f"{', ' + money(qual_cost) + ' each' if qual_cost is not None else ''}. "
             "Judge cost per qualified lead and closed-won deals, not raw form fills."
         )
+
+    if mode == "marketplace":
+        source = judge if decision_ready else recent
+        tx_count = result_count(source, action)
+        tx_cost = result_cost(source, action)
+        gmv = purchase_value(source)
+        take_rate = goal_number(goals, "take_rate")
+        fill_rate = goal_number(goals, "fill_rate")
+        fill_floor = goal_number(goals, "fill_rate_floor")
+        say(
+            f"Marketplace {side}: {whole(tx_count)} completed transactions"
+            f"{', ' + money(tx_cost) + ' each' if tx_cost is not None else ''}."
+        )
+        if gmv > 0:
+            say(f"GMV this window: {money(gmv)}.")
+        else:
+            say("GMV was not in this snapshot. Record purchase value, or set blended marketplace revenue in goals.yaml.")
+        if take_rate is not None and take_rate > 0:
+            contribution = gmv * take_rate if gmv > 0 else None
+            if contribution is not None:
+                say(
+                    f"Contribution: {money(contribution)} (GMV {money(gmv)} × take rate {take_rate:.0%}). "
+                    "Judge the marketplace on completed transactions and contribution, not platform ROAS."
+                )
+            else:
+                say(f"Take rate is {take_rate:.0%}. Contribution needs GMV from the snapshot.")
+        else:
+            say("No take_rate is set in goals.yaml. Add the marketplace take rate to compute contribution.")
+        if fill_rate is not None:
+            floor_bit = f" Floor is {fill_floor:.0%}." if fill_floor is not None else ""
+            say(f"Fill rate: {fill_rate:.0%}.{floor_bit} Fill comes from marketplace operations, not from Meta.")
+        else:
+            say("Fill rate was not recorded. Write fill_rate in goals.yaml from marketplace operations.")
+        if spec_countries:
+            say(
+                "Markets in this campaign: " + ", ".join(spec_countries) + ". "
+                "Judge density per market. A thin city and a dense city are different businesses."
+            )
+        say("Supply and demand stay in separate campaigns. Do not mix sides in one ad set.")
 
     lpv = result_count(recent, "landing_page_view")
     clicks = click_count(recent)

@@ -16,6 +16,8 @@ Lookup table for the weekly loop. These are reading rules, not automatic pauses.
 | FTIR under 60% | Prospecting is not reaching new people | Put budget into the top-of-funnel campaign. |
 | Platform ROAS up, MER flat | Attribution, not the business | Trust MER, blended CAC, and the holdout. |
 | Raw leads up, qualified leads flat | Form fills are not the sale | Judge cost per qualified lead and closed-won deals. |
+| Demand ads spend, completed transactions stay flat | The other side is thin, or the market is not dense | Check fill rate and the matching supply campaign. Do not scale demand into an empty market. |
+| One city converts, another does not | Density is local | Judge each market. Do not average a thin city with a dense one. |
 
 ## Signal health
 
@@ -25,6 +27,7 @@ Lookup table for the weekly loop. These are reading rules, not automatic pauses.
 | Event match quality | EMQ at least 8 on the optimization event |
 | Optimization volume | About 50 optimization events per week |
 | B2B | CRM sends Qualified Lead through the Conversions API, separate from the raw Lead |
+| Marketplace | Completed transaction is the success event. Take rate and fill rate are recorded in `goals.yaml`. Supply and demand are separate campaigns. |
 | Landing page | Mobile load under 3 seconds, message match, LPV/click at least 80% |
 
 `bin/check` reads the landing numbers you record in `campaign.yaml`. It does not open the page. Measure mobile load yourself, then write `landing.mobile_load_ms` and `landing.message_match`.
