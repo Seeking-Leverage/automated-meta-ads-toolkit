@@ -191,7 +191,7 @@ An unlaunched example is already in the repo:
 ```
 clients/example-client/campaigns/example-traffic-jul26/
 ├── campaign.yaml    ← edit IDs, copy, budget
-├── images/          ← add feed-v1.jpg, feed-v2.jpg, feed-v3.jpg (1080×1080+)
+├── images/          ← add feed-v1.jpg, feed-v2.jpg, reel-v3.jpg (short side 1080+)
 └── README.md        ← customization guide
 ```
 

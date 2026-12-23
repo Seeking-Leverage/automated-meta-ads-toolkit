@@ -17,7 +17,8 @@
 | [new-campaign-playbook.md](new-campaign-playbook.md) | End-to-end launch workflow (scaffold → launch → review) |
 | [01-campaign-setup-guide.md](01-campaign-setup-guide.md) | Manual CLI walkthrough (alternative to launch skill) |
 | [02-review-and-launch.md](02-review-and-launch.md) | Pre-activation checklist — review before spending |
-| [03-performance-analysis.md](03-performance-analysis.md) | Post-launch monitoring and reading insights |
+| [03-performance-analysis.md](03-performance-analysis.md) | Keep/cut rules, fatigue, scaling, and the weekly loop |
+| [benchmarks-and-diagnostics.md](benchmarks-and-diagnostics.md) | Metric pairs, signal health, and the three-campaign split |
 
 ## Reference
 

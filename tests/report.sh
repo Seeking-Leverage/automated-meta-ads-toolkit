@@ -17,6 +17,7 @@ mkdir -p "$SNAP/per-ad" "$BASE"
 cat > "$CAMP/campaign.yaml" << 'EOF'
 campaign:
   name: "Summer Traffic"
+  role: sandbox
   objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000
 adset:
@@ -67,6 +68,9 @@ optimization:
   action_type: link_click
 EOF
 cat > "$CAMP/goals.yaml" << 'EOF'
+mode: dtc
+target_cpa: 2.50
+gross_margin: 0.60          # break-even ROAS = 1 / gross_margin
 success:
   name: Cost per landing page view
   action_type: landing_page_view
@@ -100,9 +104,19 @@ def row(spend, results, cost, frequency, clicks, ctr="1.20", impressions="10000"
 def write(path, payload):
     Path(path).write_text(json.dumps(payload), encoding="utf-8")
 
-write(snap / "recent-7d-summary.json", row("140.00", "80", "1.75", "1.8", "400"))
+write(snap / "recent-7d-summary.json", row("140.00", "80", "1.75", "1.8", "100"))
 write(snap / "prior-7d-summary.json", row("90.00", "30", "3.00", "1.4", "200"))
+write(snap / "decision-summary.json", row("40.00", "4", "10.00", "1.6", "40"))
+write(snap / "decision-7d-summary.json", row("4.00", "0", "0", "1.6", "4"))
+write(snap / "lag-72h-summary.json", row("20.00", "2", "10.00", "1.5", "20"))
 write(snap / "lifetime-summary.json", row("500.00", "200", "2.50", "1.6", "900"))
+write(snap / "ftir.json", {"ftir": 0.52})
+write(snap / "per-ad" / "Ad_V1-decision.json", row("30.00", "2", "15.00", "3.4", "20"))
+write(snap / "per-ad" / "Ad_V2-decision.json", row("8.00", "2", "4.00", "1.4", "20"))
+write(snap / "per-ad" / "Ad_V3-decision.json", row("0.00", "0", "0", "0", "0", impressions="0"))
+write(snap / "per-ad" / "Ad_V1-decision-7d.json", row("5.00", "5", "1.00", "1.1", "20"))
+write(snap / "per-ad" / "Ad_V2-decision-7d.json", row("5.00", "5", "1.00", "1.1", "20"))
+write(snap / "per-ad" / "Ad_V3-decision-7d.json", row("5.00", "5", "1.00", "1.1", "20"))
 write(snap / "per-ad" / "Ad_V1-recent-7d.json", row("40.00", "10", "4.00", "3.4", "80"))
 write(snap / "per-ad" / "Ad_V2-recent-7d.json", row("48.00", "40", "1.20", "1.4", "120"))
 write(snap / "per-ad" / "Ad_V3-recent-7d.json", row("0.00", "0", "0", "0", "0", impressions="0"))
@@ -119,22 +133,187 @@ needles = [
     "fell from $3.00 to $1.75",
     "not compared to the success target",
     "Lifetime: spend $500.00",
-    "Ad_V1 frequency is 3.4",
-    "Ad_V1 costs $4.00 per landing_page_view, above the $2.50 target",
+    "Last 72 hours (2026-06-29 to 2026-07-01) are excluded",
+    "Decision spend through 2026-06-28 (last 72 hours excluded): spend $40.00, 4 results",
+    "KEEP -> PROMOTE TO SCALING",
+    "Breakdown effect: Ad_V1 spent the most",
+    "Do not pause Ad_V1",
+    "FTIR: 52%",
+    "LPV/click: 80%",
+    "Break-even ROAS: 1.67",
+    "Frequency alone is not a pause reason",
+    "Ad_V1 costs $15.00 per landing_page_view, above the $2.50 target",
     "Ad_V3 spent $0",
-    "./scripts/launch-campaign.sh --confirm reporttest summer-sale",
+    "Recommendations are read-only",
+    "./scripts/launch-campaign.sh --confirm reporttest",
 ]
 missing = [item for item in needles if item not in text]
 v2 = text.find("Ad_V2:")
 v1 = text.find("Ad_V1:")
 v3 = text.find("Ad_V3:")
 order_ok = 0 <= v2 < v1 < v3
-if missing or not order_ok or "$99.00" in text:
+if missing or not order_ok or "$99.00" in text or "WAIT:" in text or "7-day decision file" in text:
     print("FAIL readout text", missing, "order", order_ok)
     print(text)
     raise SystemExit(1)
 print("PASS readout text and ad order")
 PY
+
+python3 - << PY
+import json
+from pathlib import Path
+snap = Path("$SNAP")
+
+def row(spend, results, cost):
+    return [{
+        "spend": spend,
+        "impressions": "10000",
+        "frequency": "1.6",
+        "ctr": "1.20",
+        "actions": [
+            {"action_type": "landing_page_view", "value": results},
+            {"action_type": "link_click", "value": "40"},
+            {"action_type": "lead", "value": "8"},
+            {"action_type": "qualified_lead", "value": "2"},
+        ],
+        "cost_per_action_type": [
+            {"action_type": "landing_page_view", "value": cost},
+            {"action_type": "lead", "value": "5.00"},
+            {"action_type": "qualified_lead", "value": "20.00"},
+        ],
+    }]
+
+Path(snap / "decision-summary.json").write_text(json.dumps(row("5.00", "4", "1.25")), encoding="utf-8")
+PY
+expect "wait under 3x" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+grep -q 'WAIT: spend $5.00 is under 3x target CPA' "$BASE/last.out" || { echo "FAIL wait call"; cat "$BASE/last.out"; fail=1; }
+
+python3 - << PY
+import json
+from pathlib import Path
+Path("$SNAP/decision-summary.json").write_text(json.dumps([{
+    "spend": "8.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [{"action_type": "landing_page_view", "value": "2"}],
+    "cost_per_action_type": [{"action_type": "landing_page_view", "value": "4.00"}],
+}]), encoding="utf-8")
+PY
+expect "extend at 2 results" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+grep -q 'EXTEND +1x CPA' "$BASE/last.out" || { echo "FAIL extend call"; cat "$BASE/last.out"; fail=1; }
+
+python3 - << PY
+import json
+from pathlib import Path
+Path("$SNAP/decision-summary.json").write_text(json.dumps([{
+    "spend": "8.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [{"action_type": "landing_page_view", "value": "1"}],
+    "cost_per_action_type": [{"action_type": "landing_page_view", "value": "8.00"}],
+}]), encoding="utf-8")
+PY
+expect "cut at 1 result" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+grep -q 'Ad set call: CUT' "$BASE/last.out" || { echo "FAIL cut call"; cat "$BASE/last.out"; fail=1; }
+
+python3 - << PY
+import json
+from pathlib import Path
+Path("$SNAP/decision-summary.json").write_text(json.dumps([{
+    "spend": "10.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [{"action_type": "landing_page_view", "value": "2"}],
+    "cost_per_action_type": [{"action_type": "landing_page_view", "value": "5.00"}],
+}]), encoding="utf-8")
+PY
+expect "cut after the extra spend" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+grep -q 'Ad set call: CUT' "$BASE/last.out" || { echo "FAIL cut after extend"; cat "$BASE/last.out"; fail=1; }
+
+python3 - << 'PY'
+from pathlib import Path
+path = Path("clients/reporttest/campaigns/summer-sale/campaign.yaml")
+text = path.read_text().replace("role: sandbox", "role: scaling")
+path.write_text(text)
+path = Path("clients/reporttest/campaigns/summer-sale/insights/2026-07-02/decision-summary.json")
+path.write_text('''[{
+    "spend": "40.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [{"action_type": "landing_page_view", "value": "4"}],
+    "cost_per_action_type": [{"action_type": "landing_page_view", "value": "10.00"}]
+}]''')
+PY
+expect "scaling skips the sandbox call" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+if grep -q 'already holds winners' "$BASE/last.out" && ! grep -q 'KEEP -> PROMOTE TO SCALING' "$BASE/last.out"; then
+  echo "PASS scaling readout"
+else
+  echo "FAIL scaling readout"
+  cat "$BASE/last.out"
+  fail=1
+fi
+
+python3 - << 'PY'
+from pathlib import Path
+path = Path("clients/reporttest/campaigns/summer-sale/campaign.yaml")
+path.write_text(path.read_text().replace("role: scaling", "role: tof"))
+PY
+expect "tof skips the sandbox call" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+if grep -q 'Top of funnel: judge FTIR' "$BASE/last.out" && ! grep -q 'Ad set call:' "$BASE/last.out"; then
+  echo "PASS tof readout"
+else
+  echo "FAIL tof readout"
+  cat "$BASE/last.out"
+  fail=1
+fi
+
+cat > "$CAMP/goals.yaml" << 'EOF'
+mode: b2b
+target_cpa: 20
+lead:
+  name: Lead
+  action_type: lead
+qualified:
+  name: Qualified lead
+  action_type: qualified_lead
+success:
+  name: Cost per qualified lead
+  action_type: qualified_lead
+  target_cost: 20
+EOF
+python3 - << 'PY'
+from pathlib import Path
+Path("clients/reporttest/campaigns/summer-sale/campaign.yaml").write_text(
+    Path("clients/reporttest/campaigns/summer-sale/campaign.yaml").read_text().replace("role: tof", "role: sandbox")
+)
+Path("clients/reporttest/campaigns/summer-sale/insights/2026-07-02/decision-summary.json").write_text('''[{
+    "spend": "40.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [
+        {"action_type": "qualified_lead", "value": "2"},
+        {"action_type": "lead", "value": "8"},
+        {"action_type": "landing_page_view", "value": "4"}
+    ],
+    "cost_per_action_type": [
+        {"action_type": "qualified_lead", "value": "20.00"},
+        {"action_type": "lead", "value": "5.00"}
+    ]
+}]''')
+PY
+expect "b2b qualified leads" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+if grep -q '8 raw leads, $5.00 each' "$BASE/last.out" && grep -q '2 qualified leads, $20.00 each' "$BASE/last.out"; then
+  echo "PASS b2b readout"
+else
+  echo "FAIL b2b readout"
+  cat "$BASE/last.out"
+  fail=1
+fi
 
 rm "$CAMP/goals.yaml"
 expect "client goals remain" 0 "$REPO/bin/report" "$CLIENT" summer-sale

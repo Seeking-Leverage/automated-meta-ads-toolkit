@@ -73,6 +73,7 @@ These are the rules the script already follows. Do not reimplement them.
 - Ad set create uses `--campaign-id`. Ad create uses `--adset-id`.
 - New ids come from `bin/meta-id`.
 - Image and video paths are absolute.
+- A creative with `post_id` is created with `--object-story-id`, so the existing post keeps its social proof.
 - UTM params are `--url-tags`, not part of `link_url`, and `{{...}}` macros are not encoded:
 
 ```

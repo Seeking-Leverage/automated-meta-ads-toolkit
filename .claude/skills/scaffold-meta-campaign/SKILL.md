@@ -43,7 +43,7 @@ Validate slug: `^[a-z0-9][a-z0-9-]*$`. Reject if `clients/<client>/campaigns/<sl
 
 5. **Report to the user:**
    - Path to `campaign.yaml`
-   - Paths to drop creatives: `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/feed-v3.jpg`
+   - Paths to drop creatives: `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/reel-v3.jpg`
    - Next steps: edit copy, add image, run `/launch-meta-campaign <client> <slug>`
 
 ## Template — `campaign.yaml`
@@ -55,11 +55,15 @@ ad_account_id: <FROM_CLIENT_ENV_OR_act_XXXXXXXXX>
 
 campaign:
   name: "<YYYYMMDD>_<CLIENT>_<purpose>_<geo>_<month><year>"
+  role: sandbox
   objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000   # 5000 = $50/day — adjust for real launches
 
 adset:
   name: "<YYYYMMDD>_<CLIENT>_Broad_US_V1"
+  persona: "<PERSONA>"
+  angle: "<ANGLE>"
+  offer: "<OFFER>"
   optimization_goal: LANDING_PAGE_VIEWS
   billing_event: IMPRESSIONS
   countries: [US]
@@ -83,8 +87,8 @@ creatives:
     title: "<SECOND HEADLINE>"
     link_url: https://yourdomain.com/landing-page
     cta: LEARN_MORE
-  - name: "Feed_V3"
-    image: images/feed-v3.jpg
+  - name: "Reel_V3"
+    image: images/reel-v3.jpg
     page_id: "<FROM_CLIENT_ENV_OR_YOUR_PAGE_ID>"
     body: |
       <THIRD PRIMARY TEXT>
@@ -92,13 +96,18 @@ creatives:
     link_url: https://yourdomain.com/landing-page
     cta: LEARN_MORE
 
+landing:
+  url: https://yourdomain.com/landing-page
+  mobile_load_ms: 1800
+  message_match: true
+
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"
   - name: "Ad_V2"
     creative_ref: "Feed_V2"
   - name: "Ad_V3"
-    creative_ref: "Feed_V3"
+    creative_ref: "Reel_V3"
 
 # UTM params are passed as --url-tags by launch-meta-campaign — do not add them here.
 ```
@@ -111,7 +120,7 @@ The template uses `YYYYMMDD_Client_Purpose_Geo_MonthYear` as an **example** conv
 
 Tell the user, in order:
 
-1. Drop 1080×1080+ images at `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/feed-v3.jpg` (between 4:5 and 1.91:1; not 9:16)
+1. Drop creatives at `images/feed-v1.jpg`, `images/feed-v2.jpg`, and `images/reel-v3.jpg`. Short side at least 1080. Square, 4:5, and 9:16 are allowed in the same ad set. A `video:` path works the same way.
 2. Edit `campaign.yaml`: replace placeholders, adjust budget, verify IDs
 3. Run `./bin/check <client> <slug>` and fix every line it prints
 4. Run `/launch-meta-campaign <client> <slug>`

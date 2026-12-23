@@ -91,7 +91,7 @@ It reports whether the token works, the ad account is visible, the page and pixe
 
 ### 4. Run the check
 
-The example campaign is `clients/acme-co/campaigns/example-traffic-jul26/`. Open `campaign.yaml` and replace the placeholder copy, link, and page id. Add a jpg or png for each creative (`images/feed-v1.jpg`, `feed-v2.jpg`, `feed-v3.jpg`). Each must be at least 1080×1080 and between 4:5 and 1.91:1 (a square feed image is fine). Story (9:16) images are not supported in this version.
+The example campaign is `clients/acme-co/campaigns/example-traffic-jul26/`. Open `campaign.yaml` and replace the placeholder copy, link, and page id. Add a jpg or png for each creative (`images/feed-v1.jpg`, `feed-v2.jpg`, `reel-v3.jpg`). The short side must be at least 1080. Square, 4:5, and 9:16 can share an ad set. Record the landing page check in `campaign.yaml`: mobile load under 3 seconds, and the page matches the ad.
 
 ```bash
 ./bin/check acme-co example-traffic-jul26
@@ -143,7 +143,7 @@ After it has been running, read every launched campaign for the client:
 ./scripts/week.sh acme-co
 ```
 
-Each campaign gets `insights/<date>/readout.md`. `goals.yaml` holds the success event and the dollar target. The note shows spend, results, cost against that target, the prior 7 days, and the ads ranked by that cost. When it says to add a creative, add it to `campaign.yaml` and run `./scripts/launch-campaign.sh --confirm` again. That creates only the new paused ad.
+Each campaign gets `insights/<date>/readout.md`. `goals.yaml` holds the success event, `target_cpa`, and the mode. The note drops the last 72 hours, then calls keep, extend, or cut once the ad set has spent 3x target CPA. It never pauses or starts a campaign. A winner is promoted by Post ID into a Scaling campaign, launched paused.
 
 ## How money is capped
 
@@ -186,6 +186,8 @@ Real client folders, `.env`, `state.json`, insight pulls, and logs are gitignore
 | [getting-started.md](docs/getting-started.md) | Same setup, with Business Manager detail |
 | [new-campaign-playbook.md](docs/new-campaign-playbook.md) | Launch workflow |
 | [02-review-and-launch.md](docs/02-review-and-launch.md) | What to review before you start a campaign |
+| [03-performance-analysis.md](docs/03-performance-analysis.md) | Keep/cut, fatigue, scaling, weekly loop |
+| [benchmarks-and-diagnostics.md](docs/benchmarks-and-diagnostics.md) | Metric pairs and signal health |
 | [04-campaign-spec-schema.md](docs/04-campaign-spec-schema.md) | `campaign.yaml` reference |
 | [HARNESS.md](docs/HARNESS.md) | How the pieces fit |
 | [clients/README.md](clients/README.md) | More than one client |

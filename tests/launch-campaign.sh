@@ -106,7 +106,7 @@ creatives:
     body: |
       Second body.
     title: "Two"
-    link_url: https://example.com/two
+    link_url: https://example.com/one
     cta: LEARN_MORE
   - name: "Feed_V3"
     image: images/feed-v3.png
@@ -114,8 +114,12 @@ creatives:
     body: |
       Third body.
     title: "Three"
-    link_url: https://example.com/three
+    link_url: https://example.com/one
     cta: LEARN_MORE
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
 ads:
   - name: "Ad_V1"
     creative_ref: "Feed_V1"
@@ -212,6 +216,44 @@ if [[ ! -s "$LOG" ]] && grep -q 'Already launched' "$FAKE/last.out"; then
 else
   echo "FAIL already launched"
   cat "$LOG" "$FAKE/last.out"
+  fail=1
+fi
+
+SCALE="$BASE/campaigns/winner-scale"
+mkdir -p "$SCALE"
+cat > "$SCALE/campaign.yaml" << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: "Winner Scale"
+  role: scaling
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: "Winners"
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: "Winner_Post"
+    post_id: "123456789012345_987654321098765"
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
+ads:
+  - name: "Ad_Winner"
+    creative_ref: "Winner_Post"
+EOF
+: > "$LOG"
+expect "scaling dry run" 0 "$REPO/scripts/launch-campaign.sh" --dry-run "$CLIENT" winner-scale
+if [[ ! -s "$LOG" ]] \
+  && grep -q -- '--object-story-id 123456789012345_987654321098765' "$FAKE/last.out" \
+  && grep -q -- '--status PAUSED' "$FAKE/last.out" \
+  && ! grep -q ACTIVE "$FAKE/last.out"; then
+  echo "PASS scaling dry run promotes the post id and stays paused"
+else
+  echo "FAIL scaling dry run"
+  cat "$FAKE/last.out"
   fail=1
 fi
 

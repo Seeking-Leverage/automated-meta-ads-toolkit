@@ -41,6 +41,7 @@ base = Path(sys.argv[1])
 png(base / "images" / "ok.png", 1080, 1080)
 png(base / "images" / "small.png", 100, 100)
 png(base / "images" / "wide.png", 2160, 1080)
+png(base / "images" / "story.png", 1080, 1920)
 PY
 
 write_env() {
@@ -61,6 +62,7 @@ write_spec() {
   cp "$BASE/images/ok.png" "$dir/images/ok.png"
   cp "$BASE/images/small.png" "$dir/images/small.png"
   cp "$BASE/images/wide.png" "$dir/images/wide.png"
+  cp "$BASE/images/story.png" "$dir/images/story.png"
   printf '%s\n' "$body" > "$dir/campaign.yaml"
 }
 
@@ -174,6 +176,76 @@ EOF
 )"
 expect_fail "image aspect" wide-image "1.91:1"
 
+write_spec story-image "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Story
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Reel
+    image: images/story.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    body: |
+      Vertical copy.
+    title: Story
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1200
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Reel
+EOF
+)"
+: > "$FAKE/uv.log"
+set +e
+out="$("$CHECK" "$CLIENT" story-image 2>&1)"
+code=$?
+set -e
+if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out"; then
+  echo "PASS 9:16 image is allowed"
+else
+  echo "FAIL 9:16 image (exit $code)"
+  echo "$out" | sed 's/^/    /'
+  fail=1
+fi
+
+write_spec slow-landing "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Slow
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 4200
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "slow landing page" slow-landing "3000"
+
 write_spec over-budget "$(cat << 'EOF'
 ad_account_id: act_123
 campaign:
@@ -286,6 +358,11 @@ creatives:
     body: |
       A line of copy.
     title: Headline
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
 ads:
   - name: Ad
     creative_ref: Feed
@@ -323,7 +400,7 @@ sof = bytes([
     0x01, 0x01, 0x11, 0x00,
 ])
 blob = b"\\xff\\xd8" + sof + b"\\xff\\xd9"
-for name in ("feed-v1.jpg", "feed-v2.jpg", "feed-v3.jpg"):
+for name in ("feed-v1.jpg", "feed-v2.jpg", "reel-v3.jpg"):
     Path("$EX_DIR/images").joinpath(name).write_bytes(blob)
 PY
 : > "$FAKE/uv.log"
@@ -338,6 +415,103 @@ else
   echo "$out" | sed 's/^/    /'
   echo "--- uv log ---"
   cat "$FAKE/uv.log" 2>/dev/null | sed 's/^/    /'
+  fail=1
+fi
+
+write_spec sandbox-missing-tag "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Sandbox
+  role: sandbox
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  persona: founder
+  angle: speed
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "sandbox needs an offer tag" sandbox-missing-tag "adset.offer"
+
+write_spec scaling-missing-post "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Scaling
+  role: scaling
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Winner
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Winner
+EOF
+)"
+expect_fail "scaling needs a post id" scaling-missing-post "post_id"
+
+write_spec scaling-ready "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Scaling
+  role: scaling
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Winner
+    post_id: "123456789012345_987654321098765"
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Winner
+EOF
+)"
+: > "$FAKE/uv.log"
+set +e
+out="$("$CHECK" "$CLIENT" scaling-ready 2>&1)"
+code=$?
+set -e
+if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out" && grep -q 'validate_only' "$FAKE/uv.log"; then
+  echo "PASS scaling spec with a post id passes the check"
+else
+  echo "FAIL scaling spec (exit $code)"
+  echo "$out" | sed 's/^/    /'
   fail=1
 fi
 

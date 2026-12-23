@@ -1,10 +1,18 @@
 # bin/report reads this file. A campaign can override it with campaigns/<slug>/goals.yaml.
 # action_type is the insights name (landing_page_view), not the CLI enum (LANDING_PAGE_VIEWS).
-# target_cost is dollars, the same unit as insights spend. Budgets in campaign.yaml stay in cents.
+# target_cost and target_cpa are dollars, the same unit as insights spend.
+# Budgets in campaign.yaml stay in cents.
 #
-# This example campaign optimizes on landing page views. The success target is the cost of that visit.
-# Link clicks are the higher-volume signal beside it. A lead or purchase campaign should put
-# lead or purchase on success, and leave Meta's event on optimization.
+# mode is dtc or b2b. DTC success is the business result. B2B success is a qualified lead,
+# and raw leads stay a separate count.
+# ftir_floor defaults to 0.60 when omitted.
+# blended_revenue and blended_spend are optional account-level inputs for MER.
+
+mode: dtc
+target_cpa: 2.50
+gross_margin: 0.60          # break-even ROAS = 1 / gross_margin
+target_mer: 3.0
+ftir_floor: 0.60
 
 success:
   name: Cost per landing page view
@@ -13,3 +21,16 @@ success:
 optimization:
   name: Link click
   action_type: link_click
+
+# B2B shape, when the success event is a CRM qualified lead:
+# mode: b2b
+# lead:
+#   name: Lead
+#   action_type: lead
+# qualified:
+#   name: Qualified lead
+#   action_type: qualified_lead
+# success:
+#   name: Cost per qualified lead
+#   action_type: qualified_lead
+#   target_cost: 200

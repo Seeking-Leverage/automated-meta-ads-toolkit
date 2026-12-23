@@ -6,8 +6,11 @@ Usage:
 
 Reads goals.yaml (campaign file, otherwise the client file) and the latest
 insights snapshot. Last 7 days and the prior 7 days are the calendar windows
-pull-insights.sh saves as recent-7d and prior-7d. target_cost is dollars.
-Writes the same note to insights/<date>/readout.md.
+pull-insights.sh saves as recent-7d and prior-7d. Keep and cut decisions use
+spend to date through four days before the snapshot, which drops the last
+72 hours. target_cost and target_cpa are dollars. Writes the same note to
+insights/<date>/readout.md. Recommendations are read-only. This command never
+pauses or starts a campaign.
 """
 
 from __future__ import annotations
@@ -62,8 +65,13 @@ def parse_goals(text: str) -> dict:
         key, _, rest = stripped.partition(":")
         key = key.strip()
         rest = rest.strip()
-        if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in "\"'":
-            rest = rest[1:-1]
+        if rest[:1] in ("\"", "'"):
+            quote = rest[0]
+            end = rest.find(quote, 1)
+            if end != -1:
+                rest = rest[1:end]
+        elif " #" in rest:
+            rest = rest.split(" #", 1)[0].rstrip()
         if indent == 0:
             if rest == "":
                 section = key
@@ -189,6 +197,81 @@ def goals_path(client: str, slug: str) -> Path | None:
     return None
 
 
+def decision_window(label: str) -> tuple[str, str, str, str]:
+    day = datetime.date.fromisoformat(label)
+    decision = (
+        "2010-01-01",
+        (day - datetime.timedelta(days=4)).isoformat(),
+    )
+    lag = (
+        (day - datetime.timedelta(days=3)).isoformat(),
+        (day - datetime.timedelta(days=1)).isoformat(),
+    )
+    return decision[0], decision[1], lag[0], lag[1]
+
+
+def goal_number(goals: dict, key: str):
+    value = goals.get(key)
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def ratio(part: float, whole: float) -> float | None:
+    if whole <= 0:
+        return None
+    return part / whole
+
+
+def click_count(row: dict) -> float:
+    inline = as_float(row.get("inline_link_clicks"))
+    if inline > 0:
+        return inline
+    clicks = result_count(row, "link_click")
+    if clicks > 0:
+        return clicks
+    return as_float(row.get("clicks"))
+
+
+def purchase_value(row: dict) -> float:
+    found = action_value(row, "purchase", "action_values")
+    return found or 0.0
+
+
+def read_ftir(snapshot: Path, row: dict) -> float | None:
+    for key in ("ftir", "first_time_impression_ratio"):
+        if row.get(key) not in (None, ""):
+            value = as_float(row.get(key))
+            return value / 100.0 if value > 1 else value
+    path = snapshot / "ftir.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and data.get("ftir") not in (None, ""):
+        value = as_float(data.get("ftir"))
+        return value / 100.0 if value > 1 else value
+    return None
+
+
+def keep_cut(spend: float, conversions: float, target: float | None) -> str:
+    if target is None or target <= 0:
+        return "No target CPA is set, so there is no keep or cut call."
+    hurdle = 3 * target
+    if spend + 1e-9 < hurdle:
+        return (
+            f"WAIT: spend {money(spend)} is under 3x target CPA ({money(hurdle)}). "
+            "Do not keep or cut yet."
+        )
+    if conversions >= 3:
+        return "KEEP -> PROMOTE TO SCALING"
+    if conversions >= 2 and spend + 1e-9 < 4 * target:
+        return "EXTEND +1x CPA"
+    return "CUT"
+
+
 def learning_note(state: dict, label: str) -> str:
     raw = str(state.get("completed_at") or state.get("started_at") or "")
     if len(raw) < 10:
@@ -201,19 +284,13 @@ def learning_note(state: dict, label: str) -> str:
     days = (snapshot - started).days
     if days < 0 or days > 3:
         return ""
-    if days == 0:
-        when = "the same day"
-    elif days == 1:
-        when = "1 day after launch"
-    else:
-        when = f"{days} days after launch"
     return (
-        f"Learning: this snapshot is {when}. "
-        "The performance doc says not to change the campaign in the first few days."
+        "This snapshot is within a few days of launch. "
+        "Judge the ad set on spend against 3x target CPA, and ignore the last 72 hours."
     )
 
 
-def ad_files(snapshot: Path, state: dict) -> list[tuple[str, dict, bool]]:
+def ad_files(snapshot: Path, state: dict, prefer_decision: bool = False) -> list[tuple[str, dict, bool]]:
     per_ad = snapshot / "per-ad"
     names: list[str] = []
     for ad in state.get("ads") or []:
@@ -221,19 +298,27 @@ def ad_files(snapshot: Path, state: dict) -> list[tuple[str, dict, bool]]:
             names.append(str(ad["name"]))
     used_preset = False
     if not names and per_ad.is_dir():
+        decision_names = sorted(per_ad.glob("*-decision.json")) or sorted(per_ad.glob("*-decision-7d.json"))
         recent_names = sorted(per_ad.glob("*-recent-7d.json"))
         preset_names = sorted(per_ad.glob("*-last-7d.json"))
-        chosen = recent_names or preset_names
-        used_preset = not recent_names and bool(preset_names)
+        chosen = (decision_names if prefer_decision else []) or recent_names or preset_names
+        used_preset = not decision_names and not recent_names and bool(preset_names)
         for path in chosen:
-            suffix = "-recent-7d.json" if path.name.endswith("-recent-7d.json") else "-last-7d.json"
-            names.append(path.name[: -len(suffix)])
+            for suffix in ("-decision.json", "-decision-7d.json", "-recent-7d.json", "-last-7d.json"):
+                if path.name.endswith(suffix):
+                    names.append(path.name[: -len(suffix)])
+                    break
     rows = []
     for name in names:
         safe = safe_name(name)
+        decision = per_ad / f"{safe}-decision.json"
+        if not decision.is_file():
+            decision = per_ad / f"{safe}-decision-7d.json"
         recent = per_ad / f"{safe}-recent-7d.json"
         preset = per_ad / f"{safe}-last-7d.json"
-        if recent.is_file():
+        if prefer_decision and decision.is_file():
+            rows.append((name, load_row(decision), False))
+        elif recent.is_file():
             rows.append((name, load_row(recent), False))
         elif preset.is_file():
             rows.append((name, load_row(preset), True))
@@ -286,8 +371,21 @@ def main(argv: list[str]) -> int:
         return 1
     target = success.get("target_cost")
     target_value = float(target) if isinstance(target, (int, float)) else None
+    target_cpa = goal_number(goals, "target_cpa")
+    if target_cpa is None:
+        target_cpa = target_value
     success_name = str(success.get("name") or action)
     optimization = goals.get("optimization") if isinstance(goals.get("optimization"), dict) else {}
+    mode = str(goals.get("mode") or "dtc").strip().lower()
+    if mode not in {"dtc", "b2b"}:
+        mode = "dtc"
+    lead = goals.get("lead") if isinstance(goals.get("lead"), dict) else {}
+    qualified = goals.get("qualified") if isinstance(goals.get("qualified"), dict) else {}
+    ftir_floor = goal_number(goals, "ftir_floor")
+    if ftir_floor is None:
+        ftir_floor = 0.60
+    gross_margin = goal_number(goals, "gross_margin")
+    target_mer = goal_number(goals, "target_mer")
 
     insights = campaign_dir / "insights"
     if label:
@@ -324,14 +422,30 @@ def main(argv: list[str]) -> int:
         print(f"Snapshot {label} has no recent-7d or last-7d summary. Pull insights again.")
         return 1
     prior = load_row(prior_path) if prior_path.is_file() and not used_preset else {}
+    decision_path = snapshot / "decision-summary.json"
+    legacy_decision_path = snapshot / "decision-7d-summary.json"
+    lag_path = snapshot / "lag-72h-summary.json"
+    decision = load_row(decision_path) if decision_path.is_file() else {}
+    legacy_decision = False
+    if not decision and legacy_decision_path.is_file():
+        decision = load_row(legacy_decision_path)
+        legacy_decision = bool(decision)
+    lag = load_row(lag_path) if lag_path.is_file() else {}
+    try:
+        decision_since, decision_until, lag_since, lag_until = decision_window(label)
+    except ValueError:
+        print("Snapshot date must be YYYY-MM-DD.", file=sys.stderr)
+        return 2
 
     check = load_check()
     spec_path = campaign_dir / "campaign.yaml"
     campaign_name = slug
+    role = ""
     if spec_path.is_file():
         spec = check.parse_spec(spec_path.read_text(encoding="utf-8"))
         campaign = spec.get("campaign") if isinstance(spec.get("campaign"), dict) else {}
         campaign_name = check.as_text(campaign.get("name")) or slug
+        role = check.as_text(campaign.get("role"))
     state = load_state(campaign_dir / "state.json")
 
     spend = as_float(recent.get("spend"))
@@ -352,11 +466,22 @@ def main(argv: list[str]) -> int:
     say()
     target_text = money(target_value) if target_value is not None else "not set"
     say(f"Success: {success_name} ({action}), target {target_text}")
+    if role:
+        say(f"Role: {role}")
+    say(f"Mode: {mode}. Judge the business on blended MER, blended CAC, and incrementality. Platform ROAS is not the success metric.")
     say(
         f"Last 7 days ({window_text}): spend {money(spend)}, "
         f"{whole(count)} results, {money(cost) if cost is not None else 'no cost'} each, "
         f"{target_phrase(cost, target_value)}"
     )
+    say(
+        f"Last 72 hours ({lag_since} to {lag_until}) are excluded from keep and cut decisions because conversions lag."
+    )
+    if lag:
+        say(
+            f"Lag window spend {money(as_float(lag.get('spend')))}, "
+            f"{whole(result_count(lag, action))} results. Do not decide from this window."
+        )
     if used_preset:
         say("The prior 7 days were not saved with this snapshot. Pull insights again to compare weeks.")
     elif not prior:
@@ -399,7 +524,79 @@ def main(argv: list[str]) -> int:
             f"Lifetime: spend {money(life_spend)}, {whole(life_count)} results, {life_cost_text} each."
         )
 
-    ads = ad_files(snapshot, state)
+    decision_ready = bool(decision)
+    judge = decision if decision_ready else {}
+    judge_spend = as_float(judge.get("spend")) if judge else 0.0
+    judge_count = result_count(judge, action) if judge else 0.0
+    judge_cost = result_cost(judge, action) if judge else None
+
+    say()
+    if decision_ready:
+        say(
+            f"Decision spend through {decision_until} (last 72 hours excluded): spend {money(judge_spend)}, "
+            f"{whole(judge_count)} results, {money(judge_cost) if judge_cost is not None else 'no cost'} each."
+        )
+        if legacy_decision:
+            say("This snapshot only has a 7-day decision file. Pull insights again so the keep or cut call uses spend to date.")
+        if role == "tof":
+            say("Top of funnel: judge FTIR against the floor. The sandbox keep or cut call does not apply here.")
+        elif role == "scaling":
+            say("Scaling: this campaign already holds winners. Judge cost against the target. Do not promote it again.")
+            if judge_cost is not None and target_cpa is not None:
+                say(f"Scaling cost is {money(judge_cost)} each, {target_phrase(judge_cost, target_cpa)}.")
+        else:
+            call = keep_cut(judge_spend, judge_count, target_cpa)
+            say(f"Ad set call: {call}")
+            if call.startswith("KEEP"):
+                say("Promote the winning Post ID into the Scaling campaign. Do not edit the winner in place.")
+            elif call.startswith("CUT"):
+                say("A person may pause this test. This report does not pause or start anything.")
+            elif call.startswith("EXTEND"):
+                say("Leave it running until it has spent one more target CPA, then judge again. After that extra spend, 3 or more results keep it. Fewer results cut it.")
+    else:
+        say("No decision summary was saved. Pull insights again before a keep or cut call. The last 72 hours stay out of that call.")
+
+    if mode == "b2b":
+        lead_action = str(lead.get("action_type") or "lead").strip()
+        qual_action = str(qualified.get("action_type") or action).strip()
+        source = judge if decision_ready else recent
+        lead_count = result_count(source, lead_action)
+        qual_count = result_count(source, qual_action)
+        lead_cost = result_cost(source, lead_action)
+        qual_cost = result_cost(source, qual_action)
+        say(
+            f"B2B leads: {whole(lead_count)} raw leads"
+            f"{', ' + money(lead_cost) + ' each' if lead_cost is not None else ''}. "
+            f"{whole(qual_count)} qualified leads"
+            f"{', ' + money(qual_cost) + ' each' if qual_cost is not None else ''}. "
+            "Judge cost per qualified lead and closed-won deals, not raw form fills."
+        )
+
+    lpv = result_count(recent, "landing_page_view")
+    clicks = click_count(recent)
+    lpv_rate = ratio(lpv, clicks)
+    if lpv_rate is not None:
+        say(f"LPV/click: {lpv_rate:.0%} ({whole(lpv)} landing page views / {whole(clicks)} clicks). Target is at least 80%.")
+
+    ftir = read_ftir(snapshot, recent)
+    if ftir is None:
+        say(f"FTIR was not in this snapshot. Read first-time impression ratio in Ads Manager. Floor is {ftir_floor:.0%}.")
+    else:
+        say(f"FTIR: {ftir:.0%}. Floor is {ftir_floor:.0%}.")
+
+    blended_revenue = goal_number(goals, "blended_revenue")
+    blended_spend = goal_number(goals, "blended_spend")
+    if blended_revenue is not None and blended_spend is not None and blended_spend > 0:
+        mer = blended_revenue / blended_spend
+        mer_bit = f", target {target_mer:.2f}" if target_mer is not None else ""
+        say(f"Blended MER: {mer:.2f} ({money(blended_revenue)} revenue / {money(blended_spend)} spend){mer_bit}.")
+    if gross_margin is not None and gross_margin > 0:
+        say(f"Break-even ROAS: {1 / gross_margin:.2f} (1 / gross margin {gross_margin:.2f}). Do not judge on platform ROAS alone.")
+    platform_value = purchase_value(recent)
+    if platform_value > 0 and spend > 0:
+        say(f"Platform purchase ROAS this window: {platform_value / spend:.2f}. This is not blended MER.")
+
+    ads = ad_files(snapshot, state, prefer_decision=decision_ready)
     ranked = []
     for name, row, preset in ads:
         ad_cost = result_cost(row, action)
@@ -413,7 +610,6 @@ def main(argv: list[str]) -> int:
     if not ranked:
         say("  No per-ad files in this snapshot.")
     preset_ads = False
-    suggest_creative = False
     for _missing, _cost, name, row, ad_count, ad_spend, preset in ranked:
         preset_ads = preset_ads or preset
         freq = as_float(row.get("frequency"))
@@ -425,52 +621,82 @@ def main(argv: list[str]) -> int:
             detail = f"{money(_cost)} each, {whole(ad_count)} results, frequency {freq:.1f}"
         say(f"  {name}: spend {money(ad_spend)}, {detail}")
     if preset_ads:
-        say("Ad ranking uses Meta's last_7d preset because recent-7d ad files were not saved.")
+        say("Ad ranking uses Meta's last_7d preset because decision and recent ad files were not saved.")
+    elif decision_ready:
+        say("Ad ranking uses spend through the decision date, which excludes the last 72 hours.")
 
     notes: list[str] = []
     if spend < 0.005:
         notes.append("The campaign spent $0 in this window. Check review status and billing in Ads Manager.")
-    if frequency >= 5:
-        notes.append(f"Campaign frequency is {frequency:.1f}. That is audience exhaustion. Refresh the creative.")
-        suggest_creative = True
-    elif frequency >= 3:
-        notes.append(f"Campaign frequency is {frequency:.1f}. Add a new creative or broaden targeting.")
-        suggest_creative = True
     if impressions >= 1000 and 0 < ctr < 0.5:
-        notes.append(f"CTR is {ctr:.2f}% on {whole(impressions)} impressions. Below 0.5% on feed is a concern.")
-    if target_value is not None and cost is not None and cost > target_value + 0.005:
-        notes.append(f"Cost per {action} is {money(cost)}, above the {money(target_value)} target.")
-    if cost is not None and prior_cost is not None and cost >= prior_cost * 1.2 and cost > prior_cost + 0.005:
-        notes.append(f"Cost per {action} rose from {money(prior_cost)} to {money(cost)}.")
+        notes.append(f"CTR is {ctr:.2f}% on {whole(impressions)} impressions. Check the hook before changing the offer.")
+    if lpv_rate is not None and lpv_rate < 0.80:
+        notes.append(f"LPV/click is {lpv_rate:.0%}, under the 80% target. Check mobile load and message match.")
+    if ftir is not None and ftir + 1e-9 < ftir_floor:
+        notes.append(f"FTIR is {ftir:.0%}, under the {ftir_floor:.0%} floor. Add prospecting reach before raising budget.")
+    baseline = prior_cost if prior_cost is not None else target_cpa
+    if judge_cost is not None and baseline is not None and judge_cost >= baseline * 2 - 0.005:
+        notes.append(
+            f"Fatigue: decision cost is {money(judge_cost)}, at least 2x the {money(baseline)} baseline. "
+            "Check FTIR beside that cost. Frequency alone is not a pause reason."
+        )
+    if frequency >= 3:
+        notes.append(
+            f"Campaign frequency is {frequency:.1f}. Frequency alone is not a pause reason. "
+            "Look at cost against the baseline and FTIR."
+        )
+
+    spenders = [item for item in ranked if item[5] >= 0.005]
+    if len(spenders) >= 2:
+        top = max(spenders, key=lambda item: item[5])
+        top_name, top_cost, top_spend = top[2], (None if top[0] else top[1]), top[5]
+        cheaper = [
+            item for item in spenders
+            if item[2] != top_name and not item[0] and top_cost is not None and item[1] + 0.005 < top_cost and item[5] < top_spend * 0.5
+        ]
+        if cheaper and top_cost is not None:
+            other = cheaper[0]
+            notes.append(
+                f"Breakdown effect: {top_name} spent the most ({money(top_spend)}) at {money(top_cost)} each, "
+                f"while {other[2]} looks cheaper at {money(other[1])} on {money(other[5])} spend. "
+                f"Do not pause {top_name} for that comparison. Pause a starved ad, or duplicate the top spender into its own test."
+            )
+
     for _missing, ad_cost, name, row, _ad_count, ad_spend, _preset in ranked:
-        freq = as_float(row.get("frequency"))
         if ad_spend < 0.005:
             notes.append(f"{name} spent $0 in this window. Check review status and billing in Ads Manager.")
-        if freq >= 5:
-            notes.append(f"{name} frequency is {freq:.1f}. That is audience exhaustion. Refresh the creative.")
-            suggest_creative = True
-        elif freq >= 3:
-            notes.append(f"{name} frequency is {freq:.1f}. Add a new creative or broaden targeting.")
-            suggest_creative = True
-        if target_value is not None and ad_cost is not None and ad_cost > target_value + 0.005:
-            notes.append(f"{name} costs {money(ad_cost)} per {action}, above the {money(target_value)} target.")
-    if suggest_creative:
+        if target_cpa is not None and ad_cost is not None and ad_cost > target_cpa + 0.005:
+            notes.append(f"{name} costs {money(ad_cost)} per {action}, above the {money(target_cpa)} target.")
+
+    notes.append(
+        "Recommendations are read-only. A person starts a campaign in Ads Manager and pauses it from their own terminal. "
+        "Scale a winner by at most 20% every 1 to 3 days, and add new creatives beside it."
+    )
+    sandbox_keep = (
+        decision_ready
+        and role not in {"scaling", "tof"}
+        and keep_cut(judge_spend, judge_count, target_cpa).startswith("KEEP")
+    )
+    if sandbox_keep:
         notes.append(
-            "To add one, add the creative and a matching ad to campaign.yaml, then run "
-            f"./scripts/launch-campaign.sh --confirm {client} {slug}. "
+            "To promote, put the winning post_id on a Scaling campaign creative and run "
+            f"./scripts/launch-campaign.sh --confirm {client} <scaling-slug>. "
             "That creates only the new paused ad."
+        )
+    else:
+        notes.append(
+            "To add a creative beside a winner, add it and a matching ad to campaign.yaml, then run "
+            f"./scripts/launch-campaign.sh --confirm {client} {slug}. "
+            "That creates only the new paused ad. Do not edit the working ad in place."
         )
 
     say()
     learned = learning_note(state, label)
     if learned:
         say(learned)
-    if notes:
-        say("Look at:")
-        for note in notes:
-            say(f"  {note}")
-    else:
-        say("Nothing in the rules stands out. Frequency is under 3, delivery is non-zero, and the success cost is at or under the target.")
+    say("Look at:")
+    for note in notes:
+        say(f"  {note}")
 
     text = "\n".join(lines).rstrip() + "\n"
     sys.stdout.write(text)
