@@ -375,7 +375,8 @@ out="$("$CHECK" "$CLIENT" ready 2>&1)"
 code=$?
 set -e
 if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out" \
-  && grep -q 'validate_only' "$FAKE/uv.log" && grep -q -- '--status PAUSED' "$FAKE/uv.log"; then
+  && grep -q 'validate_only' "$FAKE/uv.log" && grep -q -- '--status PAUSED' "$FAKE/uv.log" \
+  && grep -q -- '--special-ad-categories NONE' "$FAKE/uv.log"; then
   echo "PASS valid spec runs validate_only and creates nothing"
 else
   echo "FAIL valid spec (exit $code)"
@@ -514,6 +515,254 @@ else
   echo "$out" | sed 's/^/    /'
   fail=1
 fi
+
+write_spec unknown-category "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Category
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [CREDIT_CARDS]
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "unknown special category" unknown-category "Unknown special_ad_categories"
+
+write_spec housing-age "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Housing
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [HOUSING]
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  targeting:
+    geo_locations:
+      countries: [US]
+    age_min: 25
+    age_max: 45
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "housing age restriction" housing-age "ages 18 through 65+"
+
+write_spec housing-radius "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: HousingRadius
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [HOUSING]
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  cities:
+    - key: "2420379"
+      radius: 10
+      distance_unit: mile
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "housing radius too small" housing-radius "special-ad-category minimum"
+
+write_spec city-ready "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: City
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [NONE]
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  cities:
+    - key: "2420379"
+      radius: 15
+      distance_unit: mile
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    body: |
+      City copy.
+    title: City
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+: > "$FAKE/uv.log"
+set +e
+out="$("$CHECK" "$CLIENT" city-ready 2>&1)"
+code=$?
+set -e
+if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out"; then
+  echo "PASS city targeting passes the check"
+else
+  echo "FAIL city targeting (exit $code)"
+  echo "$out" | sed 's/^/    /'
+  fail=1
+fi
+
+write_spec app-missing "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: App
+  objective: OUTCOME_APP_PROMOTION
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: APP_INSTALLS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: DOWNLOAD
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "app promotion needs a promoted object" app-missing "promoted_object"
+
+write_spec politics "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Politics
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [ISSUES_ELECTIONS_POLITICS]
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "politics category is refused" politics "special_ad_category_country"
+
+cat > "$BASE/goals.yaml" << 'EOF'
+mode: marketplace
+success:
+  name: Cost per completed transaction
+  action_type: purchase
+  target_cost: 25
+EOF
+write_spec marketplace-no-side "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Market
+  objective: OUTCOME_SALES
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: OFFSITE_CONVERSIONS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  pixel_id: "123456789012345"
+  custom_event_type: PURCHASE
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: SHOP_NOW
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+    conversion_domain: example.com
+EOF
+)"
+expect_fail "marketplace needs a side" marketplace-no-side "campaign.side"
+
+cat > "$BASE/goals.yaml" << 'EOF'
+mode: saas
+success:
+  name: Cost per landing page view
+  action_type: landing_page_view
+  target_cost: 2.50
+EOF
+expect_fail "unknown goals mode" ready "not dtc, b2b, or marketplace"
+rm -f "$BASE/goals.yaml"
 
 echo
 if [[ "$fail" -eq 0 ]]; then

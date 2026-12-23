@@ -103,6 +103,7 @@ These are recommendations. An agent may write them down. It may not pause, start
 - Scale budget by at most **+20% every 1 to 3 days**. Prefer a new concept over a budget jump.
 - Judge the business on blended MER, blended CAC, and incrementality. Platform ROAS is not the success metric.
 - B2B and lead gen: judge cost per qualified lead and closed-won deals, not raw form fills.
+- Marketplace: keep supply and demand in separate campaigns. Judge completed transactions, contribution after take rate, fill rate, and density per market. Platform ROAS is not the success metric.
 - Keep the optimization metric separate from the success metric.
 
 The weekly loop is in [docs/03-performance-analysis.md](../../docs/03-performance-analysis.md). The metric pairs are in [docs/benchmarks-and-diagnostics.md](../../docs/benchmarks-and-diagnostics.md).

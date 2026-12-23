@@ -58,6 +58,8 @@ campaign:
   role: sandbox
   objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000   # 5000 = $50/day — adjust for real launches
+  special_ad_categories: [NONE]
+  # side: demand             # required when goals.yaml mode is marketplace: supply | demand
 
 adset:
   name: "<YYYYMMDD>_<CLIENT>_Broad_US_V1"

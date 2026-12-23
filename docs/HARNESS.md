@@ -78,7 +78,7 @@ Every create has to pass `--status PAUSED`. `bin/meta` refuses a create that doe
 
 ### Spend ceiling per client
 
-`bin/meta` reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS` from that client's `.env`. `--daily-budget` and `--bid-amount` are checked against the daily ceiling. `--lifetime-budget` and `--spend-cap` are checked against the lifetime ceiling. A flag above the ceiling, or a money flag with that ceiling missing, stops before the CLI runs. Reads still run. `uv run meta` invoked on its own does not apply the ceiling.
+`bin/meta` parses that client's `.env` and reads `META_MAX_DAILY_BUDGET_CENTS` and `META_MAX_LIFETIME_BUDGET_CENTS`. It does not execute the file as shell. `--daily-budget` and `--bid-amount` are checked against the daily ceiling. `--lifetime-budget` and `--spend-cap` are checked against the lifetime ceiling. A flag above the ceiling, or a money flag with that ceiling missing, stops before the CLI runs. Reads still run. `uv run meta` invoked on its own does not apply the ceiling.
 
 ### CLI lives outside the repo
 

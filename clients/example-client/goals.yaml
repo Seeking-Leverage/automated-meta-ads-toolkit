@@ -3,8 +3,9 @@
 # target_cost and target_cpa are dollars, the same unit as insights spend.
 # Budgets in campaign.yaml stay in cents.
 #
-# mode is dtc or b2b. DTC success is the business result. B2B success is a qualified lead,
-# and raw leads stay a separate count.
+# mode is dtc, b2b, or marketplace. DTC success is the business result. B2B success is a qualified lead,
+# and raw leads stay a separate count. Marketplace success is a completed transaction.
+# An unknown mode is refused. The report does not guess.
 # ftir_floor defaults to 0.60 when omitted.
 # blended_revenue and blended_spend are optional account-level inputs for MER.
 
@@ -34,3 +35,13 @@ optimization:
 #   name: Cost per qualified lead
 #   action_type: qualified_lead
 #   target_cost: 200
+#
+# Marketplace shape. Put side: supply or demand on the campaign, not here.
+# mode: marketplace
+# take_rate: 0.15
+# fill_rate: 0.72
+# fill_rate_floor: 0.80
+# success:
+#   name: Cost per completed transaction
+#   action_type: purchase
+#   target_cost: 25

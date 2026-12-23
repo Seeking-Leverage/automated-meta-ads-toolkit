@@ -153,6 +153,8 @@ if [[ ! -s "$LOG" ]] \
   && grep -q 'Hookline' "$FAKE/last.out" \
   && grep -q 'utm_campaign={{campaign.name}}' "$FAKE/last.out" \
   && grep -q -- '--status PAUSED' "$FAKE/last.out" \
+  && grep -q -- '--special-ad-categories NONE' "$FAKE/last.out" \
+  && grep -q -- '--targeting-countries US' "$FAKE/last.out" \
   && ! grep -q ACTIVE "$FAKE/last.out"; then
   echo "PASS dry run prints the chain and does not call Meta"
 else
@@ -253,6 +255,104 @@ if [[ ! -s "$LOG" ]] \
   echo "PASS scaling dry run promotes the post id and stays paused"
 else
   echo "FAIL scaling dry run"
+  cat "$FAKE/last.out"
+  fail=1
+fi
+
+CITY="$BASE/campaigns/city-radius"
+mkdir -p "$CITY/images"
+cp "$CAMP/images/feed-v1.png" "$CITY/images/feed-v1.png"
+cat > "$CITY/campaign.yaml" << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: "City"
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+  special_ad_categories: [HOUSING]
+adset:
+  name: "City"
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  cities:
+    - key: "2420379"
+      radius: 15
+      distance_unit: mile
+creatives:
+  - name: "Feed_V1"
+    image: images/feed-v1.png
+    page_id: "123456789012345"
+    body: |
+      City copy.
+    title: "City"
+    link_url: https://example.com/one
+    cta: LEARN_MORE
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
+ads:
+  - name: "Ad_V1"
+    creative_ref: "Feed_V1"
+EOF
+: > "$LOG"
+expect "city dry run" 0 "$REPO/scripts/launch-campaign.sh" --dry-run "$CLIENT" city-radius
+if [[ ! -s "$LOG" ]] \
+  && grep -q -- '--special-ad-categories HOUSING' "$FAKE/last.out" \
+  && grep -q -- '--targeting' "$FAKE/last.out" \
+  && grep -q '2420379' "$FAKE/last.out" \
+  && ! grep -q -- '--targeting-countries' "$FAKE/last.out" \
+  && grep -q -- '--status PAUSED' "$FAKE/last.out"; then
+  echo "PASS city dry run sends targeting JSON and the housing category"
+else
+  echo "FAIL city dry run"
+  cat "$FAKE/last.out"
+  fail=1
+fi
+
+APP="$BASE/campaigns/app-install"
+mkdir -p "$APP/images"
+cp "$CAMP/images/feed-v1.png" "$APP/images/feed-v1.png"
+cat > "$APP/campaign.yaml" << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: "App"
+  objective: OUTCOME_APP_PROMOTION
+  daily_budget_cents: 5000
+adset:
+  name: "App"
+  optimization_goal: APP_INSTALLS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  promoted_object:
+    application_id: "555"
+    object_store_url: https://apps.apple.com/app/id555
+creatives:
+  - name: "Feed_V1"
+    image: images/feed-v1.png
+    page_id: "123456789012345"
+    body: |
+      Install copy.
+    title: "Install"
+    link_url: https://example.com/one
+    cta: DOWNLOAD
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
+ads:
+  - name: "Ad_V1"
+    creative_ref: "Feed_V1"
+EOF
+: > "$LOG"
+expect "app dry run" 0 "$REPO/scripts/launch-campaign.sh" --dry-run "$CLIENT" app-install
+if [[ ! -s "$LOG" ]] \
+  && grep -q -- '--promoted-object' "$FAKE/last.out" \
+  && grep -q 'application_id' "$FAKE/last.out" \
+  && grep -q -- '--status PAUSED' "$FAKE/last.out"; then
+  echo "PASS app dry run sends the promoted object"
+else
+  echo "FAIL app dry run"
   cat "$FAKE/last.out"
   fail=1
 fi

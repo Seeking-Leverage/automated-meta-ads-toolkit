@@ -33,6 +33,8 @@ campaign:
   daily_budget_cents: 5000   # 5000 = $50.00. Mutually exclusive with lifetime_budget_cents.
                              # Must be at or under META_MAX_DAILY_BUDGET_CENTS in the client .env.
                              # lifetime_budget_cents must be at or under META_MAX_LIFETIME_BUDGET_CENTS.
+  special_ad_categories: [NONE]  # NONE, or HOUSING, EMPLOYMENT, FINANCIAL_PRODUCTS_SERVICES, CREDIT, ONLINE_GAMBLING_AND_GAMING
+  # side: demand             # supply | demand. Required when goals.yaml mode is marketplace.
   # lifetime_budget_cents: 50000
 
 # Required: ad set settings
@@ -44,8 +46,18 @@ adset:
   optimization_goal: OFFSITE_CONVERSIONS   # UPPERCASE — see enum below
   billing_event: IMPRESSIONS
   countries: [US]                          # ISO 2-letter codes
+  # cities:                                # optional. Launch sends --targeting instead of --targeting-countries.
+  #   - key: "2420379"                     # Meta location key
+  #     radius: 15
+  #     distance_unit: mile
+  # targeting:                             # optional nested map or JSON. Replaces country targeting.
+  #   geo_locations:
+  #     countries: [US]
   pixel_id: "123456789012345"              # required for OFFSITE_CONVERSIONS
   custom_event_type: PURCHASE              # uppercase — see enum below
+  # promoted_object:                       # required for OUTCOME_APP_PROMOTION and APP_INSTALLS
+  #   application_id: "1234567890"
+  #   object_store_url: "https://apps.apple.com/app/id1234567890"
   # dsa_beneficiary: "Example Inc."        # required when countries include EU/EEA
   # dsa_payor: "Example Inc."
 
@@ -140,6 +152,9 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 8. **Enums** — `objective`, `cta`, and `custom_event_type` must be the uppercase values above
 9. **Country codes** — ISO 2-letter, uppercase
 10. **EU/EEA delivery** — if `countries` includes any of AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IS, IT, LI, LT, LU, LV, MT, NL, NO, PL, PT, RO, SE, SI, SK, ES, both `dsa_beneficiary` and `dsa_payor` are required
+11. **Special ad categories** — omitted means `NONE`. Unknown categories fail. `NONE` cannot be combined with another category. Housing, employment, credit, and financial products and services cannot restrict age or gender, cannot exclude locations, cannot use ZIP or neighborhood targeting, and a city radius must be at least 15 miles or 25 kilometers in the US and Canada, or 15 kilometers in Europe. `ISSUES_ELECTIONS_POLITICS` is refused because CLI 1.3.1 cannot send `special_ad_category_country`.
+12. **App promotion** — `OUTCOME_APP_PROMOTION` or `APP_INSTALLS` needs `promoted_object.application_id` and an `https://` `object_store_url`.
+13. **Marketplace side** — when `goals.yaml` mode is `marketplace`, `campaign.side` must be `supply` or `demand`.
 
 ---
 
@@ -167,7 +182,7 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 `bin/report` reads `campaigns/<slug>/goals.yaml` when that file exists, otherwise `clients/<client>/goals.yaml`. `goals.md` stays the prose.
 
 ```yaml
-mode: dtc                         # dtc | b2b
+mode: dtc                         # dtc | b2b | marketplace
 target_cpa: 2.50                  # dollars. Keep/cut hurdle. Falls back to success.target_cost.
 gross_margin: 0.60                # break-even ROAS = 1 / gross_margin
 target_mer: 3.0
@@ -183,6 +198,8 @@ optimization:
 
 For `mode: b2b`, also set `lead.action_type` and `qualified.action_type`. The report prints raw leads and cost per qualified lead.
 
+For `mode: marketplace`, set `take_rate`, and record `fill_rate` from marketplace operations. The campaign sets `side` to `supply` or `demand`. The report prints completed transactions, GMV, contribution, fill rate, and the markets on the campaign. An unknown mode is refused.
+
 ---
 
 ## CLI mapping
@@ -192,9 +209,13 @@ For `mode: b2b`, also set `lead.action_type` and `qualified.action_type`. The re
 | `ad_account_id` | `meta ads --ad-account-id act_XXX` |
 | `campaign.name` | `meta ads campaign create --name` |
 | `campaign.objective` | `--objective` |
+| `campaign.special_ad_categories` | `--special-ad-categories` (defaults to `NONE`) |
 | `campaign.daily_budget_cents` | `--daily-budget` (blocked by `bin/meta` when above the daily ceiling) |
 | `adset` parent | `--campaign-id` (not a positional argument) |
 | `adset.optimization_goal` | `--optimization-goal` |
+| `adset.countries` | `--targeting-countries`, unless cities or targeting are set |
+| `adset.cities` / `adset.targeting` | `--targeting` JSON, including `geo_locations` |
+| `adset.promoted_object` | `--promoted-object` JSON |
 | `adset.custom_event_type` | `--custom-event-type` |
 | `adset.dsa_beneficiary` / `adset.dsa_payor` | `--dsa-beneficiary` / `--dsa-payor` |
 | `creatives[].cta` | `--call-to-action` |
