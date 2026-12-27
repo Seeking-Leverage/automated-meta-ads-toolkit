@@ -25,6 +25,15 @@ CLIENTS_DIR="$HARNESS_DIR/clients"
 # shellcheck source=lib/client-env.sh
 source "$HARNESS_DIR/bin/lib/client-env.sh"
 
+# Only the op re-exec carries this argument. An inherited environment
+# marker alone must never skip loading the selected client's file.
+op_resolved=0
+if [[ "${1:-}" == --op-resolved && "${META_OP_RESOLVED:-}" == 1 ]]; then
+  op_resolved=1
+  shift
+fi
+unset META_OP_RESOLVED
+
 # Get client name from first argument
 CLIENT="${1:-}"
 
@@ -54,26 +63,19 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 2
 fi
 
-# Resolve 1Password references (op://...) if present.
-# Comment lines are ignored so the example in .env.example does not force `op`.
-if grep -vE '^[[:space:]]*#' "$ENV_FILE" | grep -q 'op://' && [[ -z "${META_OP_RESOLVED:-}" ]]; then
-  command -v op >/dev/null 2>&1 || { echo "error: $ENV_FILE uses op:// references but the 1Password CLI 'op' is not installed" >&2; exit 127; }
-  exec env META_OP_RESOLVED=1 op run --env-file="$ENV_FILE" -- "$0" "$CLIENT" "$@"
-fi
-
 # Drop inherited META_* so a parent shell cannot supply another client's token or ceiling.
 drop_inherited_meta_env() {
   local name
-  while IFS= read -r name; do
-    [[ "$name" == "META_OP_RESOLVED" ]] && continue
+  for name in "${!META_@}"; do
     unset "$name"
-  done < <(compgen -e | grep '^META_' || true)
+  done
 }
 
-# Load client credentials (skipped when op run already injected them).
-# The file is parsed. It is not executed as shell.
-if [[ -z "${META_OP_RESOLVED:-}" ]]; then
+# Start both loaders with a clean environment. Keep op's injected values
+# on the second pass.
+if [[ "$op_resolved" == 0 ]]; then
   drop_inherited_meta_env
+  reexec_if_op_env "$ENV_FILE" --op-resolved "$CLIENT" "$@"
   load_client_env "$ENV_FILE" || exit 2
 fi
 

@@ -211,10 +211,29 @@ cat > "$TEST/.env" << 'EOF'
 META_ADS_ACCESS_TOKEN=op://Agency/acme-co-meta/token
 META_ADS_ACCOUNT_ID=act_123
 META_ADS_CLI_PROJECT=/tmp
-META_MAX_DAILY_BUDGET_CENTS=10000
-META_MAX_LIFETIME_BUDGET_CENTS=300000
 EOF
-check "op reference without op cli" 127 "$META" captest auth status
+if ! command -v op >/dev/null 2>&1; then
+  check "op reference without op cli" 127 "$META" captest auth status
+fi
+
+# Inspect the environment before simulating 1Password's injection and re-exec.
+cat > "$FAKE/op" << 'EOF'
+#!/bin/bash
+set -eu
+[[ "$1" == run && "$2" == --env-file=* && "$3" == -- ]] || exit 10
+[[ -z "${META_ADS_ACCESS_TOKEN+x}" && -z "${META_MAX_DAILY_BUDGET_CENTS+x}" \
+   && -z "${META_MAX_LIFETIME_BUDGET_CENTS+x}" ]] || exit 11
+shift 3
+export META_ADS_ACCESS_TOKEN=resolved-token META_ADS_ACCOUNT_ID=act_123 META_ADS_CLI_PROJECT=/tmp
+exec "$@"
+EOF
+chmod +x "$FAKE/op"
+export META_ADS_ACCESS_TOKEN=parent-token META_MAX_DAILY_BUDGET_CENTS=999999 META_MAX_LIFETIME_BUDGET_CENTS=999999
+check "op starts without parent token or caps and resolves client credentials" 0 "$META" captest ads campaign list
+check "op client without a cap cannot inherit the parent ceiling" 3 "$META" captest ads campaign update 123 --daily-budget 100
+check "inherited op marker cannot skip client resolution" 3 env META_OP_RESOLVED=1 META_ADS_ACCOUNT_ID=act_999 \
+  "$META" captest ads campaign update 123 --lifetime-budget 100
+unset META_ADS_ACCESS_TOKEN META_MAX_DAILY_BUDGET_CENTS META_MAX_LIFETIME_BUDGET_CENTS
 
 if [[ -n "$REAL_UV" && -d "${HOME}/meta-ads-cli" ]]; then
   set +e
