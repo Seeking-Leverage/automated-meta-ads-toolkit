@@ -315,6 +315,158 @@ else
   fail=1
 fi
 
+cat > "$CAMP/goals.yaml" << 'EOF'
+mode: saas
+success:
+  name: Cost per landing page view
+  action_type: landing_page_view
+  target_cost: 2.50
+EOF
+expect "unknown mode" 1 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+grep -q "not dtc, b2b, or marketplace" "$BASE/last.out" || { echo "FAIL unknown mode text"; cat "$BASE/last.out"; fail=1; }
+
+python3 - << 'PY'
+from pathlib import Path
+path = Path("clients/reporttest/campaigns/summer-sale/campaign.yaml")
+text = path.read_text()
+if "side:" not in text:
+    text = text.replace("role: sandbox", "role: sandbox\n  side: demand")
+path.write_text(text)
+PY
+cat > "$CAMP/goals.yaml" << 'EOF'
+mode: marketplace
+take_rate: 0.15
+fill_rate: 0.72
+fill_rate_floor: 0.80
+target_cpa: 25
+success:
+  name: Cost per completed transaction
+  action_type: purchase
+  target_cost: 25
+EOF
+python3 - << 'PY'
+import json
+from pathlib import Path
+Path("clients/reporttest/campaigns/summer-sale/insights/2026-07-02/decision-summary.json").write_text(json.dumps([{
+    "spend": "100.00",
+    "impressions": "10000",
+    "frequency": "1.6",
+    "ctr": "1.20",
+    "actions": [{"action_type": "purchase", "value": "4"}],
+    "action_values": [{"action_type": "purchase", "value": "800.00"}],
+    "cost_per_action_type": [{"action_type": "purchase", "value": "25.00"}],
+}]), encoding="utf-8")
+Path("clients/reporttest/campaigns/summer-sale/insights/2026-07-02/recent-7d-summary.json").write_text(json.dumps([{
+    "spend": "140.00",
+    "impressions": "10000",
+    "frequency": "1.8",
+    "ctr": "1.20",
+    "actions": [
+        {"action_type": "purchase", "value": "8"},
+        {"action_type": "landing_page_view", "value": "80"},
+        {"action_type": "link_click", "value": "100"},
+    ],
+    "action_values": [{"action_type": "purchase", "value": "800.00"}],
+    "cost_per_action_type": [{"action_type": "purchase", "value": "17.50"}],
+}]), encoding="utf-8")
+PY
+expect "marketplace readout" 0 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+if grep -q 'Side: demand' "$BASE/last.out" \
+  && grep -q '4 completed transactions' "$BASE/last.out" \
+  && grep -q 'GMV this window: $800.00' "$BASE/last.out" \
+  && grep -q 'Contribution: $120.00' "$BASE/last.out" \
+  && grep -q 'Fill rate: 72%' "$BASE/last.out" \
+  && grep -q 'Judge density per market' "$BASE/last.out"; then
+  echo "PASS marketplace readout"
+else
+  echo "FAIL marketplace readout"
+  cat "$BASE/last.out"
+  fail=1
+fi
+
+for invalid in 'take_rate: 15' 'fill_rate: 1.01' 'fill_rate_floor: 0' 'take_rate: -0.1' 'fill_rate: bad'; do
+  cat > "$CAMP/goals.yaml" << EOF
+mode: marketplace
+$invalid
+success:
+  action_type: purchase
+EOF
+  expect "reject $invalid" 1 "$REPO/bin/report" "$CLIENT" summer-sale 2026-07-02
+  if ! grep -Fq "${invalid%%:*} must be a decimal in (0, 1]" "$BASE/last.out"; then
+    echo "FAIL rate error should name the field and range"
+    cat "$BASE/last.out"
+    fail=1
+  fi
+done
+
+cat > "$CAMP/campaign.yaml" << 'EOF'
+campaign:
+  side: supply
+adset:
+  countries: [US]
+  cities:
+    - key: "101"
+      name: Austin
+    - key: "102"
+  targeting:
+    geo_locations:
+      countries: [US, DE]
+      cities:
+        - key: "201"
+          name: Berlin
+        - key: "202"
+EOF
+cat > "$CAMP/goals.yaml" << 'EOF'
+mode: marketplace
+take_rate: 0.15
+fill_rate: 1
+fill_rate_floor: 1.0
+success:
+  name: Activated providers
+  action_type: provider_activation
+EOF
+cat > "$SNAP/decision-summary.json" << 'EOF'
+[{"spend":"60.00","actions":[{"action_type":"provider_activation","value":"3"}]}]
+EOF
+expect "supply without GMV at inclusive rate limit" 0 "$REPO/bin/report" "$CLIENT" summer-sale
+if grep -Fq 'Marketplace supply: 3 Activated providers, $20.00 each.' "$BASE/last.out" \
+  && grep -Fq 'Fill rate: 100%. Floor is 100%.' "$BASE/last.out" \
+  && ! grep -Eq 'completed transactions|GMV|[Cc]ontribution' "$BASE/last.out"; then
+  echo "PASS supply uses the success name without transaction warnings"
+else
+  echo "FAIL supply result label or GMV warning"
+  cat "$BASE/last.out"
+  fail=1
+fi
+if grep -Fq 'Markets in this campaign: US, DE, Austin (101), 102, Berlin (201), 202.' "$BASE/last.out"; then
+  echo "PASS top-level and nested markets include city names and keys without repeated countries"
+else
+  echo "FAIL marketplace markets"
+  cat "$BASE/last.out"
+  fail=1
+fi
+
+cat > "$CAMP/goals.yaml" << 'EOF'
+mode: marketplace
+take_rate: 1
+success:
+  action_type: provider_activation
+EOF
+cat > "$SNAP/decision-summary.json" << 'EOF'
+[{"spend":"60.00","actions":[{"action_type":"provider_activation","value":"3"}],
+  "action_values":[{"action_type":"purchase","value":"90.00"}]}]
+EOF
+expect "supply with GMV and no success name" 0 "$REPO/bin/report" "$CLIENT" summer-sale
+if grep -Fq 'Marketplace supply: 3 provider_activation' "$BASE/last.out" \
+  && grep -Fq 'GMV this window: $90.00' "$BASE/last.out" \
+  && grep -Fq 'Contribution: $90.00' "$BASE/last.out"; then
+  echo "PASS supply falls back to the action and shows available GMV"
+else
+  echo "FAIL supply fallback or optional economics"
+  cat "$BASE/last.out"
+  fail=1
+fi
+
 rm "$CAMP/goals.yaml"
 expect "client goals remain" 0 "$REPO/bin/report" "$CLIENT" summer-sale
 grep -q 'under the $99.00 target' "$BASE/last.out" || { echo "FAIL client goals"; cat "$BASE/last.out"; fail=1; }

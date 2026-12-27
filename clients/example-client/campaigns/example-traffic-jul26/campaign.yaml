@@ -18,6 +18,8 @@ campaign:
   role: sandbox                       # sandbox | scaling | tof
   objective: OUTCOME_TRAFFIC
   daily_budget_cents: 5000             # $50/day — lower for smoke tests. Budget is on the campaign (CBO).
+  special_ad_categories: [NONE]        # NONE, or HOUSING, EMPLOYMENT, FINANCIAL_PRODUCTS_SERVICES, CREDIT, ONLINE_GAMBLING_AND_GAMING
+  # side: demand                       # supply | demand, required when goals.yaml mode is marketplace
 
 adset:
   name: "20260702_Example_Broad_US_V1"

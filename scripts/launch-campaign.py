@@ -220,6 +220,7 @@ def build_plan(check, spec: dict, campaign_dir: Path, env: dict, account: str):
         "--name", check.as_text(campaign.get("name")),
         "--objective", check.as_text(campaign.get("objective")),
         *money,
+        "--special-ad-categories", ",".join(check.category_list(campaign)),
         "--status", "PAUSED",
     ]
     adset_args = [
@@ -228,15 +229,23 @@ def build_plan(check, spec: dict, campaign_dir: Path, env: dict, account: str):
         "--name", check.as_text(adset.get("name")),
         "--optimization-goal", check.as_text(adset.get("optimization_goal")),
         "--billing-event", check.as_text(adset.get("billing_event")),
-        "--targeting-countries", codes,
-        "--status", "PAUSED",
     ]
+    targeting = check.targeting_spec(adset)
+    if targeting is not None:
+        adset_args.extend(["--targeting", json.dumps(targeting, separators=(",", ":"))])
+    else:
+        adset_args.extend(["--targeting-countries", codes])
+    adset_args.extend(["--status", "PAUSED"])
     goal = check.as_text(adset.get("optimization_goal"))
-    if goal == "OFFSITE_CONVERSIONS":
+    promoted = check.promoted_object_payload(adset)
+    if promoted is not None:
+        adset_args.extend(["--promoted-object", json.dumps(promoted, separators=(",", ":"))])
+    elif goal == "OFFSITE_CONVERSIONS":
         pixel = check.as_text(adset.get("pixel_id")) or check.as_text(env.get("META_PIXEL_ID"))
         event = check.as_text(adset.get("custom_event_type"))
         if pixel:
-            adset_args[8:8] = ["--pixel-id", pixel]
+            status_at = adset_args.index("--status")
+            adset_args[status_at:status_at] = ["--pixel-id", pixel]
         if event:
             adset_args.extend(["--custom-event-type", event])
     beneficiary = check.as_text(adset.get("dsa_beneficiary"))

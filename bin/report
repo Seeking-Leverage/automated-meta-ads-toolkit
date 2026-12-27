@@ -238,6 +238,22 @@ def purchase_value(row: dict) -> float:
     return found or 0.0
 
 
+def market_labels(check, adset: dict) -> list[str]:
+    labels = check.targeting_countries(adset)
+    for source in check.geo_sources(adset):
+        cities = source.get("cities")
+        if not isinstance(cities, list):
+            continue
+        for city in cities:
+            if isinstance(city, dict):
+                name = check.as_text(city.get("name"))
+                key = check.as_text(city.get("key"))
+                labels.append(f"{name} ({key})" if name and key else name or key)
+            elif isinstance(city, (str, int)):
+                labels.append(check.as_text(city))
+    return list(dict.fromkeys(label for label in labels if label))
+
+
 def read_ftir(snapshot: Path, row: dict) -> float | None:
     for key in ("ftir", "first_time_impression_ratio"):
         if row.get(key) not in (None, ""):
@@ -364,6 +380,13 @@ def main(argv: list[str]) -> int:
         )
         return 1
     goals = parse_goals(goal_file.read_text(encoding="utf-8"))
+    for key in ("take_rate", "fill_rate", "fill_rate_floor"):
+        if key not in goals:
+            continue
+        value = goals[key]
+        if not isinstance(value, (int, float)) or not 0 < value <= 1:
+            print(f"{goal_file.relative_to(ROOT)}: {key} must be a decimal in (0, 1]. Use 0.15 for 15%.")
+            return 1
     success = goals.get("success") if isinstance(goals.get("success"), dict) else {}
     action = str(success.get("action_type") or "").strip()
     if not action:
@@ -377,8 +400,12 @@ def main(argv: list[str]) -> int:
     success_name = str(success.get("name") or action)
     optimization = goals.get("optimization") if isinstance(goals.get("optimization"), dict) else {}
     mode = str(goals.get("mode") or "dtc").strip().lower()
-    if mode not in {"dtc", "b2b"}:
-        mode = "dtc"
+    if mode not in {"dtc", "b2b", "marketplace"}:
+        print(
+            f"{goal_file.relative_to(ROOT)} mode '{mode}' is not dtc, b2b, or marketplace. "
+            "The report will not guess a mode."
+        )
+        return 1
     lead = goals.get("lead") if isinstance(goals.get("lead"), dict) else {}
     qualified = goals.get("qualified") if isinstance(goals.get("qualified"), dict) else {}
     ftir_floor = goal_number(goals, "ftir_floor")
@@ -441,11 +468,18 @@ def main(argv: list[str]) -> int:
     spec_path = campaign_dir / "campaign.yaml"
     campaign_name = slug
     role = ""
+    side = ""
+    adset = {}
     if spec_path.is_file():
         spec = check.parse_spec(spec_path.read_text(encoding="utf-8"))
         campaign = spec.get("campaign") if isinstance(spec.get("campaign"), dict) else {}
+        adset = spec.get("adset") if isinstance(spec.get("adset"), dict) else {}
         campaign_name = check.as_text(campaign.get("name")) or slug
         role = check.as_text(campaign.get("role"))
+        side = check.as_text(campaign.get("side")).lower()
+    if mode == "marketplace" and side not in {"supply", "demand"}:
+        print("A marketplace readout needs campaign.side set to supply or demand in campaign.yaml.")
+        return 1
     state = load_state(campaign_dir / "state.json")
 
     spend = as_float(recent.get("spend"))
@@ -468,6 +502,8 @@ def main(argv: list[str]) -> int:
     say(f"Success: {success_name} ({action}), target {target_text}")
     if role:
         say(f"Role: {role}")
+    if side:
+        say(f"Side: {side}")
     say(f"Mode: {mode}. Judge the business on blended MER, blended CAC, and incrementality. Platform ROAS is not the success metric.")
     say(
         f"Last 7 days ({window_text}): spend {money(spend)}, "
@@ -571,6 +607,45 @@ def main(argv: list[str]) -> int:
             f"{', ' + money(qual_cost) + ' each' if qual_cost is not None else ''}. "
             "Judge cost per qualified lead and closed-won deals, not raw form fills."
         )
+
+    if mode == "marketplace":
+        source = judge if decision_ready else recent
+        result_label = "completed transactions" if side == "demand" else success_name
+        side_count = result_count(source, action)
+        side_cost = result_cost(source, action)
+        gmv = purchase_value(source)
+        take_rate = goal_number(goals, "take_rate")
+        fill_rate = goal_number(goals, "fill_rate")
+        fill_floor = goal_number(goals, "fill_rate_floor")
+        say(
+            f"Marketplace {side}: {whole(side_count)} {result_label}"
+            f"{', ' + money(side_cost) + ' each' if side_cost is not None else ''}."
+        )
+        if gmv > 0:
+            say(f"GMV this window: {money(gmv)}.")
+            if take_rate is not None:
+                detail = f"Contribution: {money(gmv * take_rate)} (GMV {money(gmv)} × take rate {take_rate:.0%})."
+                if side == "demand":
+                    detail += " Judge the marketplace on completed transactions and contribution, not platform ROAS."
+                say(detail)
+        elif side == "demand":
+            say("GMV was not in this snapshot. Record purchase value, or set blended marketplace revenue in goals.yaml.")
+            if take_rate is not None:
+                say(f"Take rate is {take_rate:.0%}. Contribution needs GMV from the snapshot.")
+        if side == "demand" and take_rate is None:
+            say("No take_rate is set in goals.yaml. Add the marketplace take rate to compute contribution.")
+        if fill_rate is not None:
+            floor_bit = f" Floor is {fill_floor:.0%}." if fill_floor is not None else ""
+            say(f"Fill rate: {fill_rate:.0%}.{floor_bit} Fill comes from marketplace operations, not from Meta.")
+        else:
+            say("Fill rate was not recorded. Write fill_rate in goals.yaml from marketplace operations.")
+        markets = market_labels(check, adset)
+        if markets:
+            say(
+                "Markets in this campaign: " + ", ".join(markets) + ". "
+                "Judge density per market. A thin city and a dense city are different businesses."
+            )
+        say("Supply and demand stay in separate campaigns. Do not mix sides in one ad set.")
 
     lpv = result_count(recent, "landing_page_view")
     clicks = click_count(recent)

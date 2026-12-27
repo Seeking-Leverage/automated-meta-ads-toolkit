@@ -4,6 +4,10 @@ This toolkit prepares campaigns. A person starts them, and a person pauses them.
 
 Use `meta` or `./bin/meta`. Running `uv run meta` inside `~/meta-ads-cli` skips every check on this page.
 
+## Client file
+
+`bin/meta` parses `clients/<client>/.env`. It does not execute the file as shell. Only `META_*` keys are accepted. A ceiling must be a whole number of cents. A parent shell cannot supply another client's token or ceiling.
+
 ## Spend ceiling
 
 Each client has two numbers in `clients/<client>/.env`, in cents:

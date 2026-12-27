@@ -143,7 +143,7 @@ After it has been running, read every launched campaign for the client:
 ./scripts/week.sh acme-co
 ```
 
-Each campaign gets `insights/<date>/readout.md`. `goals.yaml` holds the success event, `target_cpa`, and the mode. The note drops the last 72 hours, then calls keep, extend, or cut once the ad set has spent 3x target CPA. It never pauses or starts a campaign. A winner is promoted by Post ID into a Scaling campaign, launched paused.
+Each campaign gets `insights/<date>/readout.md`. `goals.yaml` holds the success event, `target_cpa`, and the mode: `dtc`, `b2b`, or `marketplace`. The note drops the last 72 hours, then calls keep, extend, or cut once the ad set has spent 3x target CPA. It never pauses or starts a campaign. A winner is promoted by Post ID into a Scaling campaign, launched paused. A marketplace campaign also sets `campaign.side` to `supply` or `demand`.
 
 ## How money is capped
 

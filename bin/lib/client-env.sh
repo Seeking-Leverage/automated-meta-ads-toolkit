@@ -2,7 +2,7 @@
 # Shared client checks and .env parsing.
 # Sourced by bin/meta and the scripts. Does not execute .env as shell.
 
-EXPECTED_META_ADS_VERSION="1.1.0"
+EXPECTED_META_ADS_VERSION="1.3.1"
 
 validate_client_name() {
   local name="$1"

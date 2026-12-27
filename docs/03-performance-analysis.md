@@ -43,6 +43,8 @@ Platform ROAS is a delivery clue. It is not the success metric.
 
 For B2B and lead gen, judge **cost per qualified lead** and closed-won deals. Raw form fills are the optimization count, not the result. Set `mode: b2b` in `goals.yaml` and name both events.
 
+For a marketplace, set `mode: marketplace` and put `campaign.side` on the campaign as `supply` or `demand`. Judge completed transactions, contribution after the take rate, fill rate, and density in each market. Keep the two sides in separate campaigns. An unknown mode is refused.
+
 Break-even ROAS is `1 / gross_margin`. A 60% margin breaks even at 1.67.
 
 ## Keep or cut
@@ -97,10 +99,11 @@ Run this once a week. Queue at most one or two changes.
 
 ## What the report prints
 
-Spend, results, and cost against the target. The prior week. Spend to date with the last 72 hours left out. The keep or cut call. LPV/click against 80%. FTIR when the snapshot has it. Blended MER when `blended_revenue` and `blended_spend` are set. For `mode: b2b`, raw leads and cost per qualified lead.
+Spend, results, and cost against the target. The prior week. Spend to date with the last 72 hours left out. The keep or cut call. LPV/click against 80%. FTIR when the snapshot has it. Blended MER when `blended_revenue` and `blended_spend` are set. For `mode: b2b`, raw leads and cost per qualified lead. For `mode: marketplace`, the side, completed transactions, GMV, contribution, fill rate, and the markets on the campaign.
 
 ## Related
 
 - [new-campaign-playbook.md](new-campaign-playbook.md) — Sandbox, Scaling, and prospecting
+- [marketplace-playbook.md](marketplace-playbook.md) — supply and demand on the same launcher
 - [benchmarks-and-diagnostics.md](benchmarks-and-diagnostics.md) — metric pairs and signal health
 - [SAFETY.md](../SAFETY.md) — paused creates, ceilings, human-only start and pause

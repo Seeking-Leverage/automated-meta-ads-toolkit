@@ -34,7 +34,7 @@ Or create `clients/<client>/campaigns/<slug>/` with `images/`, `videos/`, and `i
 
 Follow [04-campaign-spec-schema.md](04-campaign-spec-schema.md).
 
-Set `campaign.role`. On a sandbox ad set, set `persona`, `angle`, and `offer`. Record the landing check:
+Set `campaign.role`. On a sandbox ad set, set `persona`, `angle`, and `offer`. Set `campaign.special_ad_categories`. Use `NONE` unless the ads are regulated. A marketplace campaign also sets `campaign.side` to `supply` or `demand`. See [marketplace-playbook.md](marketplace-playbook.md). Record the landing check:
 
 ```yaml
 landing:

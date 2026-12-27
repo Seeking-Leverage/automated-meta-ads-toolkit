@@ -275,11 +275,8 @@ def main() -> None:
         unknown = [str(item) for item in categories if item not in SPECIAL]
         if unknown:
             errors.append("unknown special_ad_categories: " + ", ".join(unknown))
-        elif categories != ["NONE"]:
-            errors.append(
-                "special_ad_categories other than NONE cannot be launched by this harness yet; "
-                "the CLI chain does not send the field"
-            )
+        elif "NONE" in [str(item) for item in categories] and categories != ["NONE"]:
+            errors.append("NONE cannot be combined with another special ad category")
 
     adset = spec.get("adset")
     if not isinstance(adset, dict):
