@@ -612,6 +612,40 @@ EOF
 )"
 expect_fail "housing radius too small" housing-radius "special-ad-category minimum"
 
+# Start with a complete spec so only the geo checks can block validate_only.
+ready=$(<"$BASE/campaigns/ready/campaign.yaml")
+geo='  targeting:
+    geo_locations:
+      countries: [DE]
+      cities:
+        - key: "12345"
+          radius: 15
+          distance_unit: kilometer'
+eu="${ready/  countries: \[US\]/$geo}"
+write_spec nested-eu "$eu"
+expect_fail "nested Germany requires both DSA fields" nested-eu "dsa_beneficiary and adset.dsa_payor"
+write_spec mixed-eu "${ready/adset:/adset:
+$geo}"
+expect_fail "top-level US cannot hide nested Germany" mixed-eu "DSA"
+
+housing="${eu/campaign:/campaign:
+  special_ad_categories: [HOUSING]}"
+housing="${housing/adset:/adset:
+  dsa_beneficiary: Example
+  dsa_payor: Example}"
+write_spec nested-housing "$housing"
+if "$CHECK" "$CLIENT" nested-housing && grep -q 'validate_only' "$FAKE/uv.log"; then
+  echo "PASS nested Germany allows a 15 km housing radius"
+else
+  echo "FAIL nested Germany should allow a 15 km housing radius"
+  fail=1
+fi
+write_spec nested-small "${housing/radius: 15/radius: 14}"
+expect_fail "nested Germany rejects a 14 km housing radius" nested-small "special-ad-category minimum"
+write_spec mixed-housing "${housing/adset:/adset:
+  countries: [US]}"
+expect_fail "mixed US and Germany keep the higher floor" mixed-housing "special-ad-category minimum"
+
 write_spec city-ready "$(cat << 'EOF'
 ad_account_id: act_123
 campaign:

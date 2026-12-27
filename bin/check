@@ -587,6 +587,22 @@ def as_mapping(value):
     return None
 
 
+def geo_sources(adset: dict) -> tuple[dict, dict]:
+    """Read both declared geographies without changing the launch payload."""
+    targeting = as_mapping(adset.get("targeting")) or {}
+    geo = targeting.get("geo_locations")
+    return adset, geo if isinstance(geo, dict) else {}
+
+
+def targeting_countries(adset: dict) -> list[str]:
+    codes = []
+    for source in geo_sources(adset):
+        countries = source.get("countries")
+        if isinstance(countries, list):
+            codes.extend(as_text(code) for code in countries)
+    return list(dict.fromkeys(codes))
+
+
 def targeting_spec(adset: dict):
     raw = adset.get("targeting")
     mapped = as_mapping(raw)
@@ -752,6 +768,9 @@ def check_special_categories(problems: list[str], campaign: dict, adset: dict, c
 
 
 def check_geo(problems: list[str], adset: dict) -> None:
+    for source in geo_sources(adset):
+        if "countries" in source and not isinstance(source["countries"], list):
+            problems.append("Countries must be a list of codes, like [US].")
     raw_targeting = adset.get("targeting")
     targeting = targeting_spec(adset)
     if raw_targeting not in (None, "", []) and targeting is None:
@@ -944,12 +963,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         _check_budget(problems, client, env, daily if has_daily else None, lifetime if has_life else None)
 
-    countries = adset.get("countries")
-    if not isinstance(countries, list) or not countries:
-        problems.append("The ad set has no countries. Set countries to a list like [US].")
-        country_codes: list[str] = []
+    country_codes = targeting_countries(adset)
+    if not country_codes:
+        problems.append("The ad set has no countries. Set adset.countries or adset.targeting.geo_locations.countries to a list like [US].")
     else:
-        country_codes = [as_text(c) for c in countries]
         bad = [c for c in country_codes if not re.fullmatch(r"[A-Z]{2}", c)]
         if bad:
             problems.append(f"Country codes {', '.join(bad)} must be two uppercase letters, like US or DE.")
