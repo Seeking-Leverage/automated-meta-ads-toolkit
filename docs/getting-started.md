@@ -97,7 +97,7 @@ This is the step most people miss. Without these assignments, commands fail with
 | **Ad account** | All ad operations | Manage campaigns | Cannot list or create campaigns |
 | **Facebook Page** | `creative create` | Create content + Advertise | `API error (10): Application does not have permission` |
 | **Pixel/Dataset** | Conversion campaigns | View + Manage | Ad set creation fails on `OFFSITE_CONVERSIONS` |
-| **Instagram account** | IG placements only | Create content + Advertise | Skip if running Facebook-only ads |
+| **Instagram account** | IG placements and grouped size ads | Create content + Advertise | Set `META_INSTAGRAM_USER_ID`. A Page-backed Instagram account also works |
 
 To assign: **Business Settings → Accounts → [Ad Accounts / Pages / Pixels]** → Add people → select your system user → grant permissions.
 

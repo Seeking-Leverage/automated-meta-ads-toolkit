@@ -15,6 +15,11 @@ trap cleanup EXIT
 
 mkdir -p "$FAKE" "$BASE" "$CLI/.venv/lib/python3.12/site-packages/meta_ads-1.3.1.dist-info"
 printf 'Name: meta-ads\nVersion: 1.3.1\n' > "$CLI/.venv/lib/python3.12/site-packages/meta_ads-1.3.1.dist-info/METADATA"
+cat > "$FAKE/curl" << 'EOF'
+#!/bin/bash
+echo '{"data":[{"aggregation":"event","data":[{"value":"PageView","count":1}]}]}'
+EOF
+chmod +x "$FAKE/curl"
 
 cat > "$FAKE/uv" << EOF
 #!/bin/bash
@@ -102,7 +107,9 @@ expect "live checks" 0 "$REPO/scripts/doctor.sh" "$CLIENT"
 if grep -q 'Token works' "$FAKE/last.out" \
   && grep -q 'Ad account act_123 is visible' "$FAKE/last.out" \
   && grep -q 'Page 123456789012345 is visible' "$FAKE/last.out" \
-  && grep -q 'Pixel 555 is readable' "$FAKE/last.out"; then
+  && grep -q 'Pixel 555 is readable' "$FAKE/last.out" \
+  && grep -q 'META_INSTAGRAM_USER_ID is empty' "$FAKE/last.out" \
+  && grep -q 'have not shown Purchase' "$FAKE/last.out"; then
   echo "PASS live readout"
 else
   echo "FAIL live readout"

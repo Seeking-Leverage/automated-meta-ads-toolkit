@@ -67,8 +67,9 @@ landing:
   mobile_load_ms: 1800
   message_match: true
 
-# Required: one or more creatives. Exactly one of image, video, or post_id.
-# Square, 4:5, and 9:16 may share one ad set.
+# Required: one or more creatives. Exactly one of image, images, video, or post_id.
+# One concept with square, 4:5, and 9:16 files is one creative and one ad.
+# Use images.square, images.feed, and images.story. A lone image: is still allowed.
 creatives:
   - name: "Feed_V1"
     image: images/feed-v1.jpg              # short side at least 1080
@@ -79,6 +80,19 @@ creatives:
     description: "Optional link description"  # omit to hide
     link_url: "https://yourdomain.com/landing-page"
     cta: LEARN_MORE                        # uppercase — see enum below
+  # Same concept in three sizes. Launch uploads the files and builds one placement-grouped ad.
+  # Needs META_INSTAGRAM_USER_ID, or instagram_user_id on the creative.
+  # - name: "Offer_V1"
+  #   images:
+  #     square: images/offer_1x1.png
+  #     feed: images/offer_4x5.png
+  #     story: images/offer_9x16.png
+  #   page_id: "123456789012345"
+  #   body: |
+  #     Same copy on every placement.
+  #   title: "Same headline"
+  #   link_url: "https://yourdomain.com/landing-page"
+  #   cta: LEARN_MORE
   # Scaling promotes a winner by post id. Use PAGEID_POSTID, and omit image and video.
   # - name: "Winner_Post"
   #   post_id: "123456789012345_987654321098765"
@@ -142,10 +156,11 @@ fbadid={{ad.id}}          # Meta ad ID for attribution
 
 1. **Required fields** — `ad_account_id`, `campaign.name`, `campaign.objective`, budget (`daily_budget_cents` XOR `lifetime_budget_cents`), `adset.name`, `adset.optimization_goal`, `adset.countries`, `creatives[]`, `ads[]`
 2. **Conversion coupling** — if `optimization_goal: OFFSITE_CONVERSIONS` or `objective: OUTCOME_SALES`, `pixel_id`, `custom_event_type`, and every `ads[].conversion_domain` (hostname only, no scheme or path) are required
-3. **Creative asset** — exactly one of `image:`, `video:`, or `post_id:` per creative. A media file must exist on disk. `post_id` is `PAGEID_POSTID`, or a post id with `page_id` set. Scaling campaigns require `post_id`.
-4. **Image dimensions** — short side at least 1080, aspect ratio from 9:16 through 1.91:1. Square, 4:5, and 9:16 can share an ad set. File size at most 30MB.
+3. **Creative asset** — exactly one of `image:`, `images:`, `video:`, or `post_id:` per creative. A media file must exist on disk. `images` needs `square` (1:1), `feed` (4:5), and `story` (9:16), plus an Instagram user id. `post_id` is `PAGEID_POSTID`, or a post id with `page_id` set. Scaling campaigns require `post_id`. Files named `*_1x1`, `*_4x5`, and `*_9x16` with the same prefix must be declared as one `images` creative.
+4. **Image dimensions** — short side at least 1080, aspect ratio from 9:16 through 1.91:1. Square, 4:5, and 9:16 belong on the same ad when they are the same concept. File size at most 30MB.
 5. **Video dimensions** — short side at least 1080 if `ffprobe` is available (optional check)
-5a. **Role** — `campaign.role`, when set, is `sandbox`, `scaling`, or `tof`. A sandbox ad set needs `persona`, `angle`, and `offer`.
+5a. **Role** — `campaign.role`, when set, is `sandbox`, `scaling`, or `tof`. A sandbox ad set needs `persona`, `angle`, and `offer`, and 3 to 5 ads.
+5c. **Goals alignment** — when `goals.yaml` optimization `action_type` is `purchase`, the campaign must use `OUTCOME_SALES`, `OFFSITE_CONVERSIONS`, and `PURCHASE`.
 5b. **Landing** — `landing.url` is https, `landing.mobile_load_ms` is under 3000, and `landing.message_match` is true. Each new creative `link_url` matches `landing.url`. LPV/click of at least 80% is checked later by `bin/report`.
 6. **Page ID** — every `creatives[].page_id` must be set
 7. **Creative refs** — every `ads[].creative_ref` must match a `creatives[].name`
@@ -220,6 +235,7 @@ For `mode: marketplace`, set `take_rate`, and record `fill_rate` from marketplac
 | `adset.dsa_beneficiary` / `adset.dsa_payor` | `--dsa-beneficiary` / `--dsa-payor` |
 | `creatives[].cta` | `--call-to-action` |
 | `creatives[].image` | `--image` |
+| `creatives[].images` | upload hashes, then `--asset-feed-spec` and `--instagram-user-id` |
 | `creatives[].link_url` tracking | `--url-tags` (UTMs are not written into `link_url`) |
 | `ads[].conversion_domain` | `ad create --adset-id … --conversion-domain` |
 

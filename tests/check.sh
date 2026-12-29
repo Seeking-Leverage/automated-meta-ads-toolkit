@@ -42,6 +42,7 @@ png(base / "images" / "ok.png", 1080, 1080)
 png(base / "images" / "small.png", 100, 100)
 png(base / "images" / "wide.png", 2160, 1080)
 png(base / "images" / "story.png", 1080, 1920)
+png(base / "images" / "feed.png", 1080, 1350)
 PY
 
 write_env() {
@@ -63,6 +64,7 @@ write_spec() {
   cp "$BASE/images/small.png" "$dir/images/small.png"
   cp "$BASE/images/wide.png" "$dir/images/wide.png"
   cp "$BASE/images/story.png" "$dir/images/story.png"
+  cp "$BASE/images/feed.png" "$dir/images/feed.png"
   printf '%s\n' "$body" > "$dir/campaign.yaml"
 }
 
@@ -293,6 +295,36 @@ ads:
 EOF
 )"
 expect_fail "sales without conversion domain" sales-domain "conversion domain"
+
+write_spec sales-no-pixel "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Sales
+  objective: OUTCOME_SALES
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: OFFSITE_CONVERSIONS
+  billing_event: IMPRESSIONS
+  countries: [US]
+  custom_event_type: PURCHASE
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: SHOP_NOW
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+    conversion_domain: example.com
+EOF
+)"
+expect_fail "sales without pixel" sales-no-pixel "pixel_id"
 
 write_spec eu-dsa "$(cat << 'EOF'
 ad_account_id: act_123
@@ -796,6 +828,142 @@ success:
   target_cost: 2.50
 EOF
 expect_fail "unknown goals mode" ready "not dtc, b2b, or marketplace"
+rm -f "$BASE/goals.yaml"
+
+write_spec sandbox-too-few "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: SandboxFew
+  role: sandbox
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  persona: founder
+  angle: speed
+  offer: trial
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/ok.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+expect_fail "sandbox needs 3 to 5 ads" sandbox-too-few "3 to 5 ads"
+
+write_spec ungrouped-sizes "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Sizes
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Feed
+    image: images/offer_4x5.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Feed
+EOF
+)"
+cp "$BASE/images/ok.png" "$BASE/campaigns/ungrouped-sizes/images/offer_1x1.png"
+cp "$BASE/images/feed.png" "$BASE/campaigns/ungrouped-sizes/images/offer_4x5.png"
+cp "$BASE/images/story.png" "$BASE/campaigns/ungrouped-sizes/images/offer_9x16.png"
+expect_fail "size variants must be one ad" ungrouped-sizes "size variants of the same ad"
+
+write_spec grouped-no-ig "$(cat << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: Grouped
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: Set
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: Offer
+    images:
+      square: images/offer_1x1.png
+      feed: images/offer_4x5.png
+      story: images/offer_9x16.png
+    page_id: "123456789012345"
+    cta: LEARN_MORE
+    body: |
+      Grouped copy.
+    title: Grouped
+    link_url: https://example.com/landing
+landing:
+  url: https://example.com/landing
+  mobile_load_ms: 1800
+  message_match: true
+ads:
+  - name: Ad
+    creative_ref: Offer
+EOF
+)"
+cp "$BASE/images/ok.png" "$BASE/campaigns/grouped-no-ig/images/offer_1x1.png"
+cp "$BASE/images/feed.png" "$BASE/campaigns/grouped-no-ig/images/offer_4x5.png"
+cp "$BASE/images/story.png" "$BASE/campaigns/grouped-no-ig/images/offer_9x16.png"
+expect_fail "grouped creative needs Instagram" grouped-no-ig "META_INSTAGRAM_USER_ID"
+
+cat > "$BASE/.env" << 'EOF'
+META_ADS_ACCESS_TOKEN=test-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+META_MAX_DAILY_BUDGET_CENTS=10000
+META_MAX_LIFETIME_BUDGET_CENTS=300000
+META_PAGE_ID=
+META_INSTAGRAM_USER_ID=17841400000000000
+EOF
+: > "$FAKE/uv.log"
+set +e
+out="$("$CHECK" "$CLIENT" grouped-no-ig 2>&1)"
+code=$?
+set -e
+if [[ "$code" -eq 0 ]] && grep -q 'Nothing was created' <<< "$out"; then
+  echo "PASS grouped creative passes with an Instagram id"
+else
+  echo "FAIL grouped creative (exit $code)"
+  echo "$out" | sed 's/^/    /'
+  fail=1
+fi
+write_env
+
+cat > "$BASE/goals.yaml" << 'EOF'
+mode: dtc
+optimization:
+  name: Purchase
+  action_type: purchase
+success:
+  name: Cost per purchase
+  action_type: purchase
+  target_cost: 50
+EOF
+expect_fail "purchase goals need a sales campaign" ready "OUTCOME_SALES"
 rm -f "$BASE/goals.yaml"
 
 echo

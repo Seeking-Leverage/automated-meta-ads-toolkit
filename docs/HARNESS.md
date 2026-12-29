@@ -134,6 +134,7 @@ The launch skill passes standard UTM params as `--url-tags` on creative create. 
 | Start (set ACTIVE) | The CLI can | This toolkit refuses it. Start in Ads Manager |
 | Campaign `bid_strategy` | Yes (`--bid-strategy`; CBO defaults to `LOWEST_COST_WITHOUT_CAP`) | — |
 | Ad set placement edits | No | `curl` POST to `https://graph.facebook.com/v26.0/{adset-id}` |
+| Placement image upload for grouped creatives | Launch script | `POST /v26.0/act_<id>/adimages` with the token in the Authorization header |
 | Page listing | Yes (`ads page list`) | If that fails: `GET /v26.0/{sys_user_id}/assigned_pages` |
 
 Graph fallbacks use the version assigned in `bin/lib/graph-version.sh` (currently v26.0). That is the Marketing API version bundled with meta-ads 1.3.1. Older versions are retired. Do not call any other version.

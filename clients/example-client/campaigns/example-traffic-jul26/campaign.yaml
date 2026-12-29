@@ -5,7 +5,7 @@
 #   1. Copy clients/example-client → clients/your-client and fill in .env
 #   2. Replace all placeholder IDs below (or use values from your .env)
 #   3. Add a jpg, png, or mp4 for each creative. Short side at least 1080.
-#      Square, 4:5, and 9:16 can sit in the same ad set.
+#      Square, 4:5, and 9:16 of the same concept belong on one creative via images.square, images.feed, and images.story.
 #   4. Measure the landing page on mobile. Load must be under 3000 ms, and the
 #      page must match the ad.
 #   5. Run: ./bin/check your-client example-traffic-jul26

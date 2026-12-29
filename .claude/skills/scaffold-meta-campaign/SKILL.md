@@ -69,8 +69,9 @@ adset:
   optimization_goal: LANDING_PAGE_VIEWS
   billing_event: IMPRESSIONS
   countries: [US]
-  # OFFSITE_CONVERSIONS also needs pixel_id, custom_event_type (e.g. PURCHASE),
-  # and conversion_domain on each ad. EU/EEA countries need dsa_beneficiary and dsa_payor.
+  # If goals.yaml optimizes for purchase, use OUTCOME_SALES, OFFSITE_CONVERSIONS,
+  # pixel_id, custom_event_type PURCHASE, and conversion_domain on each ad.
+  # EU/EEA countries need dsa_beneficiary and dsa_payor.
 
 creatives:
   - name: "Feed_V1"
