@@ -5,8 +5,9 @@ Usage:
   scripts/doctor.py <client>
   scripts/doctor.py <client> --offline
 
-Reports the token, ad account, page, pixel, both budget ceilings, and whether
-the installed meta-ads package is 1.3.1. It creates nothing and changes nothing.
+Reports the token, ad account, page, pixel, Instagram id, both budget ceilings,
+and whether the installed meta-ads package is 1.3.1. It creates nothing and
+changes nothing.
 """
 
 from __future__ import annotations
@@ -183,8 +184,10 @@ def main(argv: list[str]) -> int:
 
     page = (env.get("META_PAGE_ID") or "").strip()
     pixel = (env.get("META_PIXEL_ID") or "").strip()
+    instagram = (env.get("META_INSTAGRAM_USER_ID") or "").strip()
     page_ready = check.page_is_set(page)
     pixel_ready = check.page_is_set(pixel)
+    instagram_ready = bool(re.fullmatch(r"\d+", instagram))
     if page_ready:
         lines.append(f"Page id is {page}.")
     else:
@@ -193,6 +196,10 @@ def main(argv: list[str]) -> int:
         lines.append(f"Pixel id is {pixel}.")
     else:
         lines.append("Note: META_PIXEL_ID is empty. Offsite-conversion campaigns need a pixel.")
+    if instagram_ready:
+        lines.append(f"Instagram user id is {instagram}.")
+    else:
+        lines.append("Note: META_INSTAGRAM_USER_ID is empty. Grouped placement ads need an Instagram identity.")
 
     live_blocked = problems > 0 and (not token or not check.real_account(account) or not project.is_dir())
     if offline:
@@ -240,6 +247,18 @@ def main(argv: list[str]) -> int:
                 dataset = run_meta(client, ["-o", "json", "--no-input", "ads", "dataset", "get", pixel])
                 if dataset.returncode == 0:
                     lines.append(f"Pixel {pixel} is readable.")
+                    stats = subprocess.run(
+                        [str(ROOT / "scripts" / "graph.sh"), client, "GET", f"{pixel}/stats", "aggregation=event"],
+                        capture_output=True,
+                        text=True,
+                    )
+                    blob = (stats.stdout or "") + (stats.stderr or "")
+                    if stats.returncode == 0 and "Purchase" not in blob:
+                        lines.append(
+                            "Note: Pixel stats have not shown Purchase yet. A sales campaign can be created paused. Fire Purchase before you start it."
+                        )
+                    elif stats.returncode != 0:
+                        lines.append("Note: Pixel event stats could not be read. Confirm Purchase in Events Manager before a sales launch.")
                 else:
                     detail = first_line(dataset.stderr or dataset.stdout)
                     lines.append(f"Pixel {pixel} could not be read.{(' ' + detail) if detail else ''}")

@@ -16,7 +16,8 @@ One folder is one campaign and one ad set. Sandbox, Scaling, and prospecting are
 
 ## Before you start
 
-- Creative: square, 4:5, or 9:16. Short side at least 1080. Static, Reels, and founder video can share an ad set.
+- Creative: square, 4:5, and 9:16 of the same concept go on one ad. Short side at least 1080. Static, Reels, and founder video can share an ad set.
+- If `goals.yaml` optimizes for purchase, the campaign objective is `OUTCOME_SALES` and the ad set optimizes `PURCHASE`.
 - Copy, headline, destination URL, and CTA
 - Landing page measured on mobile: load under 3 seconds, and the page matches the ad
 - Client `.env` with token, ad account, page, and pixel
@@ -55,7 +56,7 @@ creatives:
 
 ## Step 3: Add assets
 
-Put images in `images/` and video in `videos/`. The path must match `campaign.yaml`. A `post_id` creative needs no file.
+Put images in `images/` and video in `videos/`. The path must match `campaign.yaml`. A `post_id` creative needs no file. When one concept has `*_1x1`, `*_4x5`, and `*_9x16` files, declare them on one creative with `images.square`, `images.feed`, and `images.story`.
 
 ## Step 4: Check, then launch paused
 

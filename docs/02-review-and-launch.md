@@ -33,6 +33,7 @@ Open Ads Manager and confirm:
 - [ ] Pixel ID and conversion event type are correct (for conversion campaigns)
 - [ ] Optimization goal and billing event are correct
 - [ ] Creative preview shows correct image, copy, headline, and CTA
+- [ ] Grouped ads show 4:5 on Feed, 9:16 on Stories, and 1:1 on the remaining placements
 - [ ] Destination URL is correct
 
 **If something is wrong**, fix via CLI before activating:

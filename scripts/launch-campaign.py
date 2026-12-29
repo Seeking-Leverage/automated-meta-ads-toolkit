@@ -15,11 +15,14 @@ import datetime
 import importlib.machinery
 import importlib.util
 import json
+import mimetypes
 import re
 import shlex
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,6 +149,166 @@ def meta_argv(client: str, account: str, args: list[str]) -> list[str]:
     ]
 
 
+def graph_version() -> str:
+    path = ROOT / "bin" / "lib" / "graph-version.sh"
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "META_GRAPH_VERSION:=" in line:
+            return line.split(":=", 1)[1].rstrip("}").strip()
+    return "v26.0"
+
+
+def load_hashes(campaign_dir: Path) -> dict[str, str]:
+    path = campaign_dir / "image-hashes.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): str(value) for key, value in data.items() if str(value).strip()}
+
+
+def save_hashes(campaign_dir: Path, hashes: dict[str, str]) -> None:
+    path = campaign_dir / "image-hashes.json"
+    path.write_text(json.dumps(hashes, indent=2) + "\n", encoding="utf-8")
+
+
+def upload_image(account: str, token: str, path: Path) -> str:
+    boundary = "----HarnessImageUpload"
+    filename = path.name
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    body = b"".join([
+        f"--{boundary}\r\n".encode(),
+        f'Content-Disposition: form-data; name="filename"; filename="{filename}"\r\n'.encode(),
+        f"Content-Type: {content_type}\r\n\r\n".encode(),
+        path.read_bytes(),
+        f"\r\n--{boundary}--\r\n".encode(),
+    ])
+    request = urllib.request.Request(
+        f"https://graph.facebook.com/{graph_version()}/{account}/adimages",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(redact(detail) or f"image upload failed ({exc.code})") from exc
+    images = payload.get("images") if isinstance(payload, dict) else None
+    if not isinstance(images, dict) or not images:
+        raise RuntimeError("image upload returned no hash")
+    first = next(iter(images.values()))
+    image_hash = first.get("hash") if isinstance(first, dict) else ""
+    if not image_hash:
+        raise RuntimeError("image upload returned no hash")
+    return str(image_hash)
+
+
+def placement_feed(check, creative: dict, hashes: dict[str, str], campaign_dir: Path) -> dict:
+    name = check.as_text(creative.get("name"))
+    placed = check.placement_map(creative) or {}
+    images = []
+    for slot, suffix in (("feed", "feed"), ("story", "story"), ("square", "square")):
+        rel = check.as_text(placed.get(slot))
+        filename = Path(rel).name
+        images.append({
+            "hash": hashes[filename],
+            "adlabels": [{"name": f"{name}_{suffix}"}],
+        })
+    feed = {
+        "images": images,
+        "bodies": [{"text": check.as_text(creative.get("body"))}],
+        "titles": [{"text": check.as_text(creative.get("title"))}],
+        "link_urls": [{"website_url": check.as_text(creative.get("link_url"))}],
+        "call_to_action_types": [check.as_text(creative.get("cta"))],
+        "ad_formats": ["SINGLE_IMAGE"],
+        "optimization_type": "PLACEMENT",
+        "asset_customization_rules": [
+            {
+                "customization_spec": {
+                    "publisher_platforms": ["facebook", "instagram"],
+                    "facebook_positions": ["feed", "marketplace"],
+                    "instagram_positions": ["stream", "explore", "profile_feed"],
+                },
+                "image_label": {"name": f"{name}_feed"},
+            },
+            {
+                "customization_spec": {
+                    "publisher_platforms": ["facebook", "instagram"],
+                    "facebook_positions": ["story"],
+                    "instagram_positions": ["story"],
+                },
+                "image_label": {"name": f"{name}_story"},
+            },
+            {
+                "customization_spec": {},
+                "image_label": {"name": f"{name}_square"},
+            },
+        ],
+    }
+    description = check.as_text(creative.get("description"))
+    if description:
+        feed["descriptions"] = [{"text": description}]
+    return feed
+
+
+def ensure_placement_assets(
+    check,
+    creatives: list,
+    campaign_dir: Path,
+    env: dict,
+    account: str,
+    log_path: Path | None,
+    upload: bool = True,
+) -> str | None:
+    grouped = [item for item in creatives if isinstance(item, dict) and check.placement_map(item)]
+    if not grouped:
+        return None
+    hashes = load_hashes(campaign_dir)
+    token = check.as_text(env.get("META_ADS_ACCESS_TOKEN"))
+    feeds_dir = campaign_dir / "feeds"
+    feeds_dir.mkdir(parents=True, exist_ok=True)
+    for creative in grouped:
+        placed = check.placement_map(creative) or {}
+        for slot in ("square", "feed", "story"):
+            rel = check.as_text(placed.get(slot))
+            media = Path(rel) if Path(rel).is_absolute() else (campaign_dir / rel).resolve()
+            filename = media.name
+            if hashes.get(filename):
+                continue
+            if not upload:
+                hashes[filename] = f"pending-{filename}"
+                continue
+            if not token:
+                return "META_ADS_ACCESS_TOKEN is empty, so placement images could not be uploaded."
+            try:
+                hashes[filename] = upload_image(account, token, media)
+            except (OSError, RuntimeError, ValueError) as exc:
+                return f"Could not upload {filename}: {exc}"
+            if log_path is not None:
+                log_event(log_path, {
+                    "kind": "out_of_band_patch",
+                    "target": "creative",
+                    "id": account,
+                    "method": "graph_api",
+                    "result": f"uploaded {filename}",
+                    "note": "Placement grouping needs image hashes. Token stayed off argv.",
+                })
+        if upload:
+            save_hashes(campaign_dir, hashes)
+        name = check.as_text(creative.get("name"))
+        feed_path = feeds_dir / f"{name}.json"
+        feed_path.write_text(json.dumps(placement_feed(check, creative, hashes, campaign_dir), indent=2) + "\n", encoding="utf-8")
+    return None
+
+
 def creative_argv(check, creative: dict, campaign_dir: Path, env: dict) -> list[str]:
     name = check.as_text(creative.get("name"))
     story = check.post_story_id(creative)
@@ -157,13 +320,28 @@ def creative_argv(check, creative: dict, campaign_dir: Path, env: dict) -> list[
             "--url-tags", URL_TAGS,
             "--status", "PAUSED",
         ]
+    page = check.as_text(creative.get("page_id"))
+    if not check.page_is_set(page):
+        page = check.as_text(env.get("META_PAGE_ID"))
+    placed = check.placement_map(creative)
+    if placed:
+        feed_path = (campaign_dir / "feeds" / f"{name}.json").resolve()
+        argv = [
+            "creative", "create",
+            "--name", name,
+            "--page-id", page,
+            "--asset-feed-spec", f"@{feed_path}",
+            "--url-tags", URL_TAGS,
+            "--status", "PAUSED",
+        ]
+        instagram = check.instagram_user_id(creative, env)
+        if instagram:
+            argv[6:6] = ["--instagram-user-id", instagram]
+        return argv
     image = check.as_text(creative.get("image"))
     video = check.as_text(creative.get("video"))
     rel = image or video
     media = Path(rel) if Path(rel).is_absolute() else (campaign_dir / rel).resolve()
-    page = check.as_text(creative.get("page_id"))
-    if not check.page_is_set(page):
-        page = check.as_text(env.get("META_PAGE_ID"))
     argv = [
         "creative", "create",
         "--name", name,
@@ -569,6 +747,14 @@ def main(argv: list[str]) -> int:
         print(plan["money_problem"])
         return 1
     if mode == "--dry-run":
+        upload_problem = ensure_placement_assets(
+            check, plan["creatives"], campaign_dir, env, account, None, upload=False
+        )
+        if upload_problem:
+            print(upload_problem)
+            return 1
+        plan = build_plan(check, spec, campaign_dir, env, account)
+        plan["check"] = check
         print_plan(client, plan)
         return 0
 
@@ -580,6 +766,14 @@ def main(argv: list[str]) -> int:
     checked = subprocess.run([str(ROOT / "bin" / "check"), client, slug])
     if checked.returncode != 0:
         return checked.returncode
+    upload_problem = ensure_placement_assets(
+        check, plan["creatives"], campaign_dir, env, account, campaign_dir / "launch.log"
+    )
+    if upload_problem:
+        print(upload_problem)
+        return 1
+    plan = build_plan(check, spec, campaign_dir, env, account)
+    plan["check"] = check
     state = load_state(campaign_dir / "state.json")
     return launch(client, slug, plan, state)
 

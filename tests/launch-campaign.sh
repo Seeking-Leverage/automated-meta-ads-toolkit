@@ -357,6 +357,83 @@ else
   fail=1
 fi
 
+GROUP="$BASE/campaigns/grouped-offer"
+mkdir -p "$GROUP/images"
+python3 - << PY
+import struct, zlib
+from pathlib import Path
+def png(path, w, h):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\\x00" + b"\\x00\\x00\\x00" * w for _ in range(h))
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    blob = b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+    Path(path).write_bytes(blob)
+png("$GROUP/images/offer_1x1.png", 1080, 1080)
+png("$GROUP/images/offer_4x5.png", 1080, 1350)
+png("$GROUP/images/offer_9x16.png", 1080, 1920)
+PY
+cat > "$BASE/.env" << 'EOF'
+META_ADS_ACCESS_TOKEN=test-token
+META_ADS_ACCOUNT_ID=act_123
+META_ADS_CLI_PROJECT=/tmp
+META_PAGE_ID=123456789012345
+META_INSTAGRAM_USER_ID=17841400000000000
+META_MAX_DAILY_BUDGET_CENTS=100000
+META_MAX_LIFETIME_BUDGET_CENTS=300000
+EOF
+cat > "$GROUP/image-hashes.json" << 'EOF'
+{
+  "offer_1x1.png": "hashsquare",
+  "offer_4x5.png": "hashfeed",
+  "offer_9x16.png": "hashstory"
+}
+EOF
+cat > "$GROUP/campaign.yaml" << 'EOF'
+ad_account_id: act_123
+campaign:
+  name: "Grouped"
+  objective: OUTCOME_TRAFFIC
+  daily_budget_cents: 5000
+adset:
+  name: "Grouped"
+  optimization_goal: LANDING_PAGE_VIEWS
+  billing_event: IMPRESSIONS
+  countries: [US]
+creatives:
+  - name: "Offer"
+    images:
+      square: images/offer_1x1.png
+      feed: images/offer_4x5.png
+      story: images/offer_9x16.png
+    page_id: "123456789012345"
+    body: |
+      Grouped copy.
+    title: "Grouped"
+    link_url: https://example.com/one
+    cta: LEARN_MORE
+landing:
+  url: https://example.com/one
+  mobile_load_ms: 1500
+  message_match: true
+ads:
+  - name: "Ad_Offer"
+    creative_ref: "Offer"
+EOF
+: > "$LOG"
+expect "grouped dry run" 0 "$REPO/scripts/launch-campaign.sh" --dry-run "$CLIENT" grouped-offer
+if [[ ! -s "$LOG" ]] \
+  && grep -q -- '--asset-feed-spec' "$FAKE/last.out" \
+  && grep -q -- '--instagram-user-id 17841400000000000' "$FAKE/last.out" \
+  && grep -q -- '--status PAUSED' "$FAKE/last.out" \
+  && ! grep -q ACTIVE "$FAKE/last.out"; then
+  echo "PASS grouped dry run builds one placement creative"
+else
+  echo "FAIL grouped dry run"
+  cat "$FAKE/last.out"
+  fail=1
+fi
+
 echo
 if [[ "$fail" -eq 0 ]]; then
   echo "ALL LAUNCH SCRIPT TESTS PASSED"
